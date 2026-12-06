@@ -3663,7 +3663,7 @@ function bookToDb(book) {
   const coverVal = book.coverUrl || (state.covers && state.covers[key]) || null;
   const coverForDb = (coverVal && coverVal !== "NONE") ? coverVal : null;
   return {
-    id: book.id,
+    id: book._tmp ? undefined : book.id,
     title: book.t,
     author: book.a,
     genre: book.g,
@@ -3778,7 +3778,11 @@ async function syncFromSupabase() {
         const lb = oldBooks.find(b => _sameId(b.id, id));
         if (!lb) return;
         const i = state.books.findIndex(b => _sameId(b.id, id));
-        if (i >= 0) state.books[i] = lb; else state.books.push(lb);
+        if (i >= 0 && !lb._tmp) { state.books[i] = lb; }
+        else {
+          if (!lb._tmp) demoteToTempId(lb); // id antigo do aparelho pode ser de outra conta
+          state.books.push(lb);
+        }
       });
       state.covers = oldCovers;
       state.nextId = Math.max(0, ...state.books.map(b => b.id || 0)) + 1;
@@ -3825,6 +3829,44 @@ function queuePendingSession(session) {
   if (!p.sessions.some(x => x.bookId === session.bookId && x.startedAt === session.startedAt)) p.sessions.push(session);
   savePending(p);
 }
+// Livro novo nasce com id PROVISÓRIO (negativo, só existe neste aparelho). O banco cria o id verdadeiro.
+// Antes, cada usuário numerava os livros a partir de 1 e os ids se repetiam entre contas.
+function newTempBookId() {
+  state._tmpSeq = ((state._tmpSeq || 0) + 1) % 1000;
+  return -(Date.now() * 1000 + state._tmpSeq);
+}
+window.__bookIdAlias = window.__bookIdAlias || {};
+function retargetBookRefs(oldId, newId) {
+  (state.sessions || []).forEach(s => { if (String(s.bookId) === String(oldId)) s.bookId = newId; });
+  const p = loadPending();
+  p.sessions.forEach(s => { if (String(s.bookId) === String(oldId)) s.bookId = newId; });
+  savePending(p);
+  if (typeof timerState !== 'undefined' && timerState && String(timerState.bookId) === String(oldId)) {
+    timerState.bookId = newId;
+    try { saveTimerState(); } catch (e) {}
+  }
+  (state.books || []).forEach(b => { if (b.rereadOf != null && String(b.rereadOf) === String(oldId)) b.rereadOf = newId; });
+  window.__bookIdAlias[oldId] = newId;
+}
+function remapBookId(book, newId) {
+  const oldId = book.id;
+  if (String(oldId) !== String(newId)) {
+    clearPending('up', oldId);
+    retargetBookRefs(oldId, newId);
+    book.id = newId;
+  }
+  delete book._tmp;
+  try { if (book.format && window.EstanteFormats) EstanteFormats.setBookFormat(book, book.format); } catch (e) {}
+  state.nextId = Math.max(0, ...(state.books || []).map(b => b.id || 0)) + 1;
+  saveState();
+}
+function demoteToTempId(book) {
+  const oldId = book.id, tmp = newTempBookId();
+  clearPending('up', oldId);
+  retargetBookRefs(oldId, tmp);
+  book.id = tmp; book._tmp = true;
+  markPending('up', tmp);
+}
 function hasPendingChanges() { const p = loadPending(); return p.up.length + p.del.length + p.sessions.length > 0; }
 let _flushingPending = false;
 async function flushPendingChanges() {
@@ -3852,6 +3894,7 @@ async function flushPendingChanges() {
 
 async function pushBook(book) {
   if (!config.setupDone || config.skipSync) return;
+  if (book._tmp) return pushNewBook(book);
   if (location.protocol === 'file:') {
     setSyncStatus("error", "⚠ abra via HTTPS");
     return;
@@ -3942,11 +3985,12 @@ async function pushNewBook(book) {
         throw innerErr;
       }
     }
-    // Se o servidor devolveu um ID diferente (unlikely pq a gente envia), atualiza
-    if (result && result[0] && result[0].id !== book.id) {
-      clearPending('up', book.id);
-      book.id = result[0].id;
-      saveState();
+    // O id verdadeiro é criado pelo banco; troca o id provisório pelo definitivo.
+    if (book._tmp) {
+      if (!(result && result[0] && result[0].id != null)) throw new Error('o banco não devolveu o id do livro');
+      remapBookId(book, result[0].id);
+    } else if (result && result[0] && result[0].id !== book.id) {
+      remapBookId(book, result[0].id);
     }
     clearPending('up', book.id);
     setSyncStatus("synced", "✦ sincronizado");
@@ -3959,6 +4003,7 @@ async function pushNewBook(book) {
 
 async function deleteBookFromDb(id) {
   if (!config.setupDone) return;
+  if (Number(id) < 0) { clearPending('del', id); clearPending('up', id); return; } // livro provisório: nunca chegou ao banco
   try {
     const deleted = await supabaseFetch(`books?id=eq.${id}`, { method: 'DELETE', headers: { 'Prefer': 'return=representation' } });
     if (Array.isArray(deleted) && deleted.length === 0) {
@@ -4086,7 +4131,11 @@ function reconfigureSupabase() {
 }
 
 // ============ HELPERS ============
-function getBookById(id) { return state.books.find(b => b.id === id); }
+function getBookById(id) {
+  let b = state.books.find(x => x.id === id);
+  if (!b && window.__bookIdAlias && window.__bookIdAlias[id] != null) { const nid = window.__bookIdAlias[id]; b = state.books.find(x => x.id === nid); }
+  return b;
+}
 function availableBooks(genreKey) { return genreKey === null ? state.books.filter(b => b.status === "pendente") : state.books.filter(b => b.g === genreKey && b.status === "pendente"); }
 function readingBooksInGenre(genreKey) { return state.books.filter(b => b.g === genreKey && b.status === "reading"); }
 
@@ -4188,7 +4237,7 @@ function migrateBookData() {
   state.books = state.books.filter(book => {
     if (!book.id) {
       if (!state.nextId) state.nextId = Math.max(0, ...state.books.map(b => b.id || 0)) + 1;
-      book.id = state.nextId++;
+      book.id = newTempBookId(); book._tmp = true;
     }
 
     const key = coverKey(book.t, book.a);
@@ -4546,9 +4595,10 @@ async function loadLastSessionEnds() {
     window.__loadingLastEnds = true;
     const map = {}; let offset = 0; const step = 1000;
     while (true) {
-      const rows = await supabaseFetch('reading_sessions?select=book_id,started_at,ended_at&order=id.asc&limit=' + step + '&offset=' + offset);
+      const rows = await fetchSessions('order=id.asc&limit=' + step + '&offset=' + offset, 'book_id,started_at,ended_at');
       if (!Array.isArray(rows)) break;
       rows.forEach(r => {
+        if (!bookCanHaveSessions(r.book_id)) return;
         const t = Date.parse(r.ended_at || r.started_at);
         if (!isNaN(t) && t > (map[String(r.book_id)] || 0)) map[String(r.book_id)] = t;
       });
@@ -6413,6 +6463,8 @@ function discardSession() {
 }
 
 async function postSessionToDb(session) {
+  const _bk = getBookById(session.bookId);
+  if (_bk && _bk._tmp) throw new Error('livro ainda não sincronizado');
   await supabaseFetch("reading_sessions", {
     method: 'POST',
     body: JSON.stringify({
@@ -6879,7 +6931,7 @@ function createRereadCopy(book) {
   if (!confirm(`Reler "${book.t}"? O registro original continua em Lidos com todo o histórico, e uma nova cópia será criada para a nova leitura.`)) return null;
   if (!state.nextId) state.nextId = Math.max(0, ...state.books.map(b => b.id || 0)) + 1;
   const copy = {
-    id: state.nextId++,
+    id: newTempBookId(), _tmp: true,
     t: book.t, a: book.a, g: book.g,
     status: "pendente", favorite: !!book.favorite,
     pagesCurrent: 0,
@@ -7064,6 +7116,7 @@ function shortReadingTime(secs) {
   return m > 0 ? `${m}min` : "<1min";
 }
 function getReadingTimeCached(bookId, fallbackSecs) {
+  if (!bookCanHaveSessions(bookId)) return 0;
   try {
     const c = JSON.parse(localStorage.getItem("minha_estante_readtime") || "{}");
     if (c[bookId] != null) return Math.max(c[bookId], fallbackSecs || 0);
@@ -7073,7 +7126,8 @@ function getReadingTimeCached(bookId, fallbackSecs) {
 async function loadReadingTime(bookId) {
   if (!config.setupDone || config.skipSync) return;
   try {
-    const rows = await supabaseFetch(`reading_sessions?book_id=eq.${bookId}&select=duration_seconds&limit=1000`);
+    if (!bookCanHaveSessions(bookId)) return;
+    const rows = await fetchSessions(`book_id=eq.${bookId}&limit=1000`, 'duration_seconds');
     if (!Array.isArray(rows)) return;
     const total = rows.reduce((sum, r) => sum + (r.duration_seconds || 0), 0);
     try {
@@ -7093,6 +7147,7 @@ let sessionsCache = {};
 // apareça em outro (ex.: dias de leitura, sessões, tempo lido, timer).
 function resetUserCaches(keepTimer) {
   sessionsCache = {};
+  window.__lastSessionEnd = {};
   if (!keepTimer) {
     timerState = null;
     try { localStorage.removeItem(TIMER_KEY); } catch(e) {}
@@ -7106,6 +7161,27 @@ function ownBookIdSet() {
   return new Set((state.books || []).map(b => String(b.id)));
 }
 
+// REGRA: livro pendente NUNCA tem sessões. Se aparecer alguma, não é deste livro e não pode ser exibida.
+function bookCanHaveSessions(bookId) {
+  const b = (state.books || []).find(x => String(x.id) === String(bookId));
+  return !!b && b.status !== 'pendente' && !b._tmp;
+}
+
+// Busca sessões garantindo, no próprio banco, que o livro da sessão pertence a ESTE usuário
+// (junta com a tabela de livros e filtra pelo dono). Vale mesmo se as regras do banco estiverem frouxas.
+async function fetchSessions(filters, columns) {
+  const uid = currentUser ? encodeURIComponent(currentUser.id) : '';
+  const safe = 'reading_sessions?' + filters + '&select=' + columns + ',books!inner(user_id)&books.user_id=eq.' + uid;
+  try {
+    return await supabaseFetch(safe);
+  } catch (e) {
+    if (/PGRST200|relationship|embed/i.test(String(e && e.message))) {
+      return await supabaseFetch('reading_sessions?' + filters + '&select=' + columns);
+    }
+    throw e;
+  }
+}
+
 async function renderSessionsList(bookId, containerId = "sessionsListContainer", readOnly = false) {
   const container = document.getElementById(containerId);
   if (!container) return;
@@ -7114,7 +7190,8 @@ async function renderSessionsList(bookId, containerId = "sessionsListContainer",
   if (!config.setupDone || config.skipSync) return;
   
   try {
-    const sessions = await supabaseFetch(`reading_sessions?book_id=eq.${bookId}&order=started_at.desc&limit=50`);
+    if (!bookCanHaveSessions(bookId)) { delete sessionsCache[bookId]; return; }
+    const sessions = await fetchSessions(`book_id=eq.${bookId}&order=started_at.desc&limit=50`, '*');
     if (!sessions || sessions.length === 0) return;
     
     sessionsCache[bookId] = sessions;
@@ -8698,7 +8775,7 @@ async function addBook() {
   if (!state.nextId) state.nextId = Math.max(0, ...state.books.map(b => b.id || 0)) + 1;
   
   const newBook = {
-    id: state.nextId++,
+    id: newTempBookId(), _tmp: true,
     t: title, a: author, g: genre,
     status: "pendente", favorite: false,
     pagesCurrent: 0,
@@ -12524,7 +12601,7 @@ create policy "usuario ve sua wishlist" on wishlist
     const type = w.total === 2 ? 'duologia' : w.total === 3 ? 'trilogia' : w.total > 3 ? 'saga' : 'unico';
     if (!state.nextId) state.nextId = Math.max(0, ...state.books.map(b => b.id || 0)) + 1;
     const book = {
-      id: state.nextId++, t: first.trim() || w.t, a: w.a, g: w.g,
+      id: newTempBookId(), _tmp: true, t: first.trim() || w.t, a: w.a, g: w.g,
       status: 'pendente', favorite: false, pagesCurrent: 0,
       seriesType: type, seriesName: type === 'unico' ? undefined : w.t, seriesVolume: type === 'unico' ? undefined : 1,
     };
@@ -12603,9 +12680,9 @@ create policy "usuario ve sua wishlist" on wishlist
       loadingSessions = true;
       var all = [], offset = 0, step = 1000;
       while (true) {
-        var rows = await supabaseFetch('reading_sessions?select=book_id,started_at,duration_seconds&order=id.asc&limit=' + step + '&offset=' + offset);
+        var rows = await fetchSessions('order=id.asc&limit=' + step + '&offset=' + offset, 'book_id,started_at,duration_seconds');
         if (!Array.isArray(rows)) break;
-        rows.forEach(function (r) { all.push({ bookId: r.book_id, startedAt: r.started_at, durationSeconds: r.duration_seconds || 0 }); });
+        rows.forEach(function (r) { if (!bookCanHaveSessions(r.book_id)) return; all.push({ bookId: r.book_id, startedAt: r.started_at, durationSeconds: r.duration_seconds || 0 }); });
         if (rows.length < step) break;
         offset += step;
       }
@@ -12932,7 +13009,7 @@ create policy "usuario ve sua wishlist" on wishlist
     (state.sessions || []).forEach(function (s) { addSession(days, s); });
     Object.keys(sessionsCache || {}).forEach(function (k) { if (ownBookIdSet().has(String(k))) (sessionsCache[k] || []).forEach(function (s) { addSession(days, s); }); });
     var _own = ownBookIdSet();
-    monthRows.forEach(function (s) { if (_own.has(String(s.book_id))) addSession(days, s); });
+    monthRows.forEach(function (s) { if (_own.has(String(s.book_id)) && bookCanHaveSessions(s.book_id)) addSession(days, s); });
     return days;
   }
   function weekStart() { var d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay()+6)%7)); return d; }
@@ -12962,7 +13039,7 @@ create policy "usuario ve sua wishlist" on wishlist
     monthPending = true;
     try {
       var start = monthStart(), from = new Date(start); from.setDate(from.getDate()-1);
-      var rows = await supabaseFetch('reading_sessions?started_at=gte.' + encodeURIComponent(from.toISOString()) + '&select=started_at,ended_at,duration_seconds,book_id&order=started_at.asc&limit=2000');
+      var rows = await fetchSessions('started_at=gte.' + encodeURIComponent(from.toISOString()) + '&order=started_at.asc&limit=2000', 'started_at,ended_at,duration_seconds,book_id');
       if (Array.isArray(rows)) { monthRows = rows; monthFetchedAt = Date.now(); paintDays(); }
     } catch (e) { console.warn('[dias de leitura] Não foi possível atualizar os registros.'); }
     finally { monthPending = false; }
