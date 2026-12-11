@@ -1386,10 +1386,12 @@ body.user-masc .logo-mark::before { background-color: #fff; }
 .reading-card > .cover {
   width: 150px !important; height: 225px !important; flex: 0 0 auto;
   border-radius: 6px 14px 14px 6px !important;
-  box-shadow: 0 22px 40px rgba(36,30,74,.38), -3px 0 0 rgba(255,255,255,.35) inset;
+  /* sombra só no contorno real da imagem (drop-shadow) — evita "segunda capa" atrás */
+  box-shadow: none !important; background: transparent !important;
+  filter: drop-shadow(0 18px 22px rgba(36,30,74,.38));
   transform: perspective(700px) rotateY(-6deg);
 }
-.reading-card > .cover img { border-radius: inherit; }
+.reading-card > .cover img { border-radius: 6px 14px 14px 6px; box-shadow: none; }
 .reading-info-side { width: 100%; align-items: center; gap: 14px; }
 .reading-info-side > div:first-child { width: 100%; }
 .reading-book-title { font-weight: 800; font-size: 23px; -webkit-line-clamp: 2; }
@@ -1535,8 +1537,10 @@ body.user-masc .logo-mark::before { background-color: #fff; }
 .reading-card.compact > .cover {
   width: 78px !important; height: 117px !important; transform: none;
   border-radius: 8px 12px 12px 8px !important;
-  box-shadow: 0 10px 20px rgba(36,30,74,.28);
+  box-shadow: none !important; background: transparent !important;
+  filter: drop-shadow(0 8px 10px rgba(36,30,74,.28));
 }
+.reading-card.compact > .cover img { border-radius: 8px 12px 12px 8px; box-shadow: none; }
 .reading-card.compact .reading-info-side { align-items: stretch; gap: 8px; padding-right: 30px; }
 .reading-card.compact .reading-book-title { font-size: 17px; font-weight: 700; }
 .reading-card.compact .reading-book-author { margin-bottom: 4px; }
@@ -1853,6 +1857,27 @@ body.profile-open .fab { display: none !important; }
 .reading-days-count { font-size:11px; color:var(--ink-soft); margin-top:8px; }
 .reading-days-weekdays { margin-bottom:6px; font-size:10px; color:var(--ink-soft); text-align:center; }
 .reading-day.is-blank { visibility:hidden; }
+/* Alternador Semana | Mês */
+.reading-days-toggle { position:relative; display:inline-grid; grid-template-columns:1fr 1fr; padding:3px; border-radius:100px; background:var(--settings-tint, rgba(58,51,102,.08)); isolation:isolate; }
+.reading-days-toggle::before { content:''; position:absolute; top:3px; bottom:3px; left:3px; width:calc(50% - 3px); border-radius:100px; background:#fff; box-shadow:0 2px 8px rgba(58,51,102,.18); transition:transform .28s cubic-bezier(.34,1.3,.64,1); z-index:-1; }
+.reading-days-toggle[data-mode="month"]::before { transform:translateX(100%); }
+.reading-days-toggle button { border:0; background:transparent; font:600 11.5px var(--font-body, inherit); color:var(--ink-soft); padding:6px 13px; border-radius:100px; cursor:pointer; transition:color .2s; }
+.reading-days-toggle button[aria-pressed="true"] { color:var(--ink); }
+.reading-days-toggle button:focus-visible { outline:2px solid var(--rose-deep); outline-offset:2px; }
+/* Visão mensal */
+.reading-days.is-month .reading-days-grid { row-gap:4px; }
+.reading-days.is-month .reading-day { padding:0; gap:0; }
+.reading-days.is-month .reading-day-mark { width:100%; max-width:36px; aspect-ratio:1; height:auto; font-size:12px; }
+.reading-days.is-month .reading-day.is-done .reading-day-mark { font-size:14px; box-shadow:0 4px 10px rgba(224,112,155,.28); }
+.reading-days.is-month .reading-day.is-today .reading-day-mark { outline-offset:1px; }
+.reading-days-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:12px; flex-wrap:wrap; }
+.reading-days-foot .reading-days-count { margin-top:0; }
+.reading-days-legend { display:flex; gap:12px; font-size:10.5px; color:var(--ink-soft); }
+.reading-days-legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:-1px; background:var(--reading-day-fill); }
+.reading-days-legend i.today { background:transparent; outline:2px solid var(--rose-deep); outline-offset:-1px; }
+.reading-days-bar { height:6px; border-radius:100px; background:rgba(58,51,102,.10); overflow:hidden; margin-top:10px; }
+.reading-days-bar span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg, var(--rose-deep), var(--accent-dark)); transition:width .5s ease; }
+@media(prefers-reduced-motion:reduce) { .reading-days-toggle::before, .reading-days-bar span { transition:none; } }
 .reading-day:not(.is-done) .reading-day-mark { font-size:12px; font-weight:500; }
 @media(min-width:720px) { #genresModal .settings-sheet { border-radius:24px; } }
 @media(prefers-reduced-motion:reduce) { .settings-tabs button { transition:none; } }
@@ -13013,25 +13038,44 @@ create policy "usuario ve sua wishlist" on wishlist
     return days;
   }
   function weekStart() { var d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay()+6)%7)); return d; }
+  function getDaysMode() { try { return localStorage.getItem('minha_estante_days_mode') === 'month' ? 'month' : 'week'; } catch (e) { return 'week'; } }
+  window.setReadingDaysMode = function (mode) {
+    try { localStorage.setItem('minha_estante_days_mode', mode === 'month' ? 'month' : 'week'); } catch (e) {}
+    paintDays();
+  };
+  function dayCell(d, today, recorded) {
+    var key = dateKey(d), done = recorded.has(key), future = key > today;
+    var label = d.toLocaleDateString('pt-BR',{day:'2-digit',month:'long'}) + (done ? ': leitura registrada' : ': sem leitura registrada');
+    return { done: done, html: '<div class="reading-day' + (done ? ' is-done' : '') + (key === today ? ' is-today' : '') + (future ? ' is-future' : '') + '" role="img" data-day="' + key + '" aria-label="' + label + '"><span class="reading-day-mark" aria-hidden="true">' + (done ? '✓' : d.getDate()) + '</span></div>' };
+  }
   function paintDays() {
     var el = document.getElementById('reading-days-month'); if (!el) return;
-    var start = weekStart(), today = todayISO(), recorded = recordedDays();
-    var end = new Date(start); end.setDate(end.getDate()+6);
-    var sameMonth = start.getMonth() === end.getMonth();
-    var range = sameMonth
-      ? start.getDate() + '–' + end.getDate() + ' de ' + start.toLocaleDateString('pt-BR', { month:'long' })
-      : start.getDate() + ' de ' + start.toLocaleDateString('pt-BR', { month:'short' }).replace('.','') + ' – ' + end.getDate() + ' de ' + end.toLocaleDateString('pt-BR', { month:'long' });
-    var labels = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'], count = 0;
-    var html = '<div class="reading-days-head"><div><h3>Dias de leitura</h3><div class="reading-days-range">' + range.charAt(0).toUpperCase() + range.slice(1) + '</div></div></div>';
-    html += '<div class="reading-days-grid reading-days-weekdays">' + labels.map(function (l) { return '<span>' + l + '</span>'; }).join('') + '</div><div class="reading-days-grid">';
-    for (var i=0;i<7;i++) {
-      var d = new Date(start); d.setDate(d.getDate()+i);
-      var key = dateKey(d), done = recorded.has(key), future = key > today;
-      if (done) count++;
-      var label = d.toLocaleDateString('pt-BR',{day:'2-digit',month:'long'}) + (done ? ': leitura registrada' : ': sem leitura registrada');
-      html += '<div class="reading-day' + (done ? ' is-done' : '') + (key === today ? ' is-today' : '') + (future ? ' is-future' : '') + '" role="img" data-day="' + key + '" aria-label="' + label + '"><span class="reading-day-mark" aria-hidden="true">' + (done ? '✓' : d.getDate()) + '</span></div>';
+    var mode = getDaysMode(), today = todayISO(), recorded = recordedDays();
+    var labels = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'], count = 0, range, cells = '', foot;
+    if (mode === 'month') {
+      var first = monthStart(), total = new Date(first.getFullYear(), first.getMonth()+1, 0).getDate();
+      range = first.toLocaleDateString('pt-BR', { month:'long', year:'numeric' }).replace(' de ', ' de ');
+      for (var b = 0; b < (first.getDay()+6)%7; b++) cells += '<div class="reading-day is-blank" aria-hidden="true"><span class="reading-day-mark"></span></div>';
+      for (var n = 1; n <= total; n++) { var c = dayCell(new Date(first.getFullYear(), first.getMonth(), n), today, recorded); if (c.done) count++; cells += c.html; }
+      var pct = Math.round(count / total * 100);
+      foot = '<div class="reading-days-foot"><div class="reading-days-count" aria-live="polite">' + count + (count === 1 ? ' dia' : ' dias') + ' de leitura neste mês</div>' +
+        '<div class="reading-days-legend"><span><i></i>Leu</span><span><i class="today"></i>Hoje</span></div></div>' +
+        '<div class="reading-days-bar" role="img" aria-label="' + count + ' de ' + total + ' dias do mês"><span style="width:' + pct + '%"></span></div>';
+    } else {
+      var start = weekStart(), end = new Date(start); end.setDate(end.getDate()+6);
+      range = start.getMonth() === end.getMonth()
+        ? start.getDate() + '–' + end.getDate() + ' de ' + start.toLocaleDateString('pt-BR', { month:'long' })
+        : start.getDate() + ' de ' + start.toLocaleDateString('pt-BR', { month:'short' }).replace('.','') + ' – ' + end.getDate() + ' de ' + end.toLocaleDateString('pt-BR', { month:'long' });
+      for (var i=0;i<7;i++) { var d = new Date(start); d.setDate(d.getDate()+i); var w = dayCell(d, today, recorded); if (w.done) count++; cells += w.html; }
+      foot = '<div class="reading-days-count" aria-live="polite">' + count + (count === 1 ? ' dia' : ' dias') + ' de leitura nesta semana · registrado pelas sessões</div>';
     }
-    el.innerHTML = html + '</div><div class="reading-days-count" aria-live="polite">' + count + (count === 1 ? ' dia' : ' dias') + ' de leitura nesta semana · registrado pelas sessões</div>';
+    el.classList.toggle('is-month', mode === 'month');
+    var toggle = '<div class="reading-days-toggle" role="group" aria-label="Período" data-mode="' + mode + '">' +
+      '<button type="button" aria-pressed="' + (mode === 'week') + '" onclick="setReadingDaysMode(\'week\')">Semana</button>' +
+      '<button type="button" aria-pressed="' + (mode === 'month') + '" onclick="setReadingDaysMode(\'month\')">Mês</button></div>';
+    var html = '<div class="reading-days-head"><div><h3>Dias de leitura</h3><div class="reading-days-range">' + range.charAt(0).toUpperCase() + range.slice(1) + '</div></div>' + toggle + '</div>';
+    html += '<div class="reading-days-grid reading-days-weekdays">' + labels.map(function (l) { return '<span>' + l + '</span>'; }).join('') + '</div><div class="reading-days-grid">' + cells + '</div>' + foot;
+    el.innerHTML = html;
   }
   async function fetchMonth() {
     if (!config.setupDone || config.skipSync || monthPending) return;
