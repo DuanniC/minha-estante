@@ -2035,6 +2035,16 @@ html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-si
 .wr-nav{display:flex;gap:10px;padding:10px 18px calc(env(safe-area-inset-bottom) + 18px)}
 .wr-nav button{flex:1;border:0;border-radius:18px;padding:15px;font-family:inherit;font-weight:800;font-size:16px;cursor:pointer}
 .wr-back{background:rgba(255,255,255,.18);color:#fff;flex:.6!important}.wr-next{background:#fff;color:#3a3366}
+/* painel Metas e retrospectivas */
+.wr-panel{text-align:left}
+.wr-card{background:rgba(255,255,255,.16);border-radius:20px;padding:14px;margin-bottom:12px}
+.wr-card b{display:block;font-size:17px}.wr-card small{display:block;opacity:.85;font-size:12.5px;margin:2px 0 10px}
+.wr-row{display:flex;gap:8px}
+.wr-row input{flex:1;min-width:0;border:0;border-radius:14px;padding:12px;font:800 18px var(--font-display);text-align:center;color:#3a3366}
+.wr-row input.bad{outline:3px solid #ffd1d1}
+.wr-row button{border:0;border-radius:14px;padding:12px 14px;font:800 14px var(--font-display);background:#fff;color:#3a3366;cursor:pointer}
+.wr-link{background:none;border:0;color:#fff;opacity:.85;text-decoration:underline;font:700 13px var(--font-display);margin-top:8px;padding:0;cursor:pointer}
+.wr-sec{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.85;margin:6px 0 10px}
 @media(prefers-reduced-motion:reduce){.wr-in>*,.wr-emoji{animation:none!important;opacity:1}}
 </style>
 </head>
@@ -13289,6 +13299,12 @@ create policy "usuario ve sua wishlist" on wishlist
       else if (act === 'next') { if (idx >= steps.length - 1) close(); else go(1); }
       else if (act === 'back') go(-1);
       else if (act === 'yes') { $('wrGoalBox').hidden = false; $('wrGoal').focus(); }
+      else if (act === 'gsave') {
+        var gy = a.getAttribute('data-y'), gi = $('wrG' + gy), gv = parseInt(gi.value, 10);
+        if (!(gv >= 1 && gv <= 999)) { gi.classList.add('bad'); return; }
+        saveGoal(gy, gv); renderPanel();
+      }
+      else if (act === 'gnone') { saveGoal(a.getAttribute('data-y'), 'none'); renderPanel(); }
       else if (act === 'no') answer(0);
       else if (act === 'save') {
         var v = parseInt($('wrGoal').value, 10);
@@ -13356,21 +13372,29 @@ create policy "usuario ve sua wishlist" on wishlist
       return inner ? '<div class="wr-entry"><div class="pf-section" style="margin-top:6px">Retrospectiva Literária</div>' + inner + '</div>' : '';
     } catch (e) { console.warn('[retrospectiva]', e); return ''; }
   };
-  // anos que já saíram da janela (depois de 01/02) ficam em Configurações
+  // Configurações > "Metas e retrospectivas": meta de leitura + todas as retrospectivas liberadas
   window.wrappedSettingsHTML = function () {
-    try {
-      if (!yearsWithData().some(function (y) { return avail(y) && !inWin(y); })) return '';
-      return '<button onclick="wrOpenList()"><span class="pf-ico" style="background:#ddd0f5">✨</span><span>Retrospectivas literárias<small>Reveja os anos anteriores</small></span></button>';
-    } catch (e) { return ''; }
+    return '<button onclick="wrOpenPanel()"><span class="pf-ico" style="background:#ddd0f5">✨</span><span>Metas e retrospectivas<small>Meta de leitura e retrospectivas literárias</small></span></button>';
   };
-  window.wrOpenList = function () {
-    var ys = yearsWithData().filter(function (y) { return avail(y) && !inWin(y); });
+  function goalCard(y) {
+    var g = getGoals()[y], has = Number(g) > 0, read = 0;
+    if (has && Number(y) === NOW) read = (state.books || []).filter(function (b) { return b.status === 'lido' && String(b.endDate || '').slice(0, 4) === String(y); }).length;
+    var line = has ? (Number(y) === NOW ? 'Meta: ' + g + ' livros · você já leu ' + read : 'Meta: ' + g + ' livros') : (g === 'none' ? 'Sem meta, lendo no seu ritmo' : 'Nenhuma meta definida');
+    return '<div class="wr-card"><b>Meta de ' + y + '</b><small>' + line + '</small><div class="wr-row"><input id="wrG' + y + '" type="number" inputmode="numeric" min="1" max="999" placeholder="Livros" value="' + (has ? Number(g) : '') + '"><button data-act="gsave" data-y="' + y + '">Salvar</button></div>' +
+      '<button class="wr-link" data-act="gnone" data-y="' + y + '">Ler sem meta em ' + y + '</button></div>';
+  }
+  function renderPanel() {
+    var ys = yearsWithData().filter(avail);
+    steps = ['<div class="wr-panel"><div class="wr-k" style="text-align:center">Metas e retrospectivas</div>' +
+      '<div class="wr-sec">Meta de leitura</div>' + goalCard(NOW) + goalCard(NOW + 1) +
+      '<div class="wr-sec" style="margin-top:18px">Retrospectivas literárias</div>' +
+      (ys.length ? '<div class="wr-opts">' + ys.map(function (y) { return '<button class="wr-opt" data-wr="' + y + '">📖 Retrospectiva ' + y + '</button>'; }).join('') + '</div>'
+        : '<p class="wr-p">As retrospectivas aparecem aqui a partir de 31/12 de cada ano.</p>') + '</div>'];
     test = false; D = { year: 0 }; closing = -1; idx = 0;
-    steps = ['<div class="wr-emoji">✨</div><div class="wr-k">Retrospectivas literárias</div><div class="wr-opts">' +
-      ys.map(function (y) { return '<button class="wr-opt" data-wr="' + y + '">📖 Retrospectiva ' + y + '</button>'; }).join('') + '</div>'];
     ensureOverlay(); $('wrBadge').hidden = true; document.body.style.overflow = 'hidden';
     show(); $('wrNav').style.display = 'none'; $('wrProg').innerHTML = '';
-  };
+  }
+  window.wrOpenPanel = renderPanel;
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('[data-wr]'), t = e.target.closest && e.target.closest('[data-wr-test]');
     if (a) open(a.getAttribute('data-wr'), false);
