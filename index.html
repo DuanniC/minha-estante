@@ -13132,6 +13132,20 @@ create policy "usuario ve sua wishlist" on wishlist
     R.aband = books.filter(function (b) { return b.status === 'abandoned' && String(b.endDate || b.startDate || '').slice(0, 4) === ys; }).length;
     R.secs = ysess.reduce(function (s, x) { return s + (x.durationSeconds > 0 ? x.durationSeconds : 0); }, 0);
 
+    // turno favorito: tempo lido em cada faixa de 6h (só com sessões cronometradas)
+    var bs = [0, 0, 0, 0], tot = 0, cnt = 0;
+    ysess.forEach(function (s) {
+      var left = s.durationSeconds, t = new Date(s.startedAt).getTime();
+      if (!(left > 0) || isNaN(t)) return;
+      cnt++;
+      while (left > 0) {
+        var dt = new Date(t), h = dt.getHours(), nb = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), (Math.floor(h / 6) + 1) * 6).getTime();
+        var chunk = Math.min(left, (nb - t) / 1000); if (!(chunk > 0)) break;
+        bs[Math.floor(h / 6)] += chunk; tot += chunk; left -= chunk; t += chunk * 1000;
+      }
+    });
+    if (cnt >= 5 && tot > 0) { var bi = 0; for (var q = 1; q < 4; q++) if (bs[q] > bs[bi]) bi = q; R.shift = { i: bi, pct: Math.round(bs[bi] / tot * 100) }; }
+
     // dias de leitura e sequência (só com sessões registradas)
     if (ysess.length) {
       var set = {};
@@ -13227,6 +13241,10 @@ create policy "usuario ve sua wishlist" on wishlist
       if (R.author) S.push(scr('Autor do ano', '🌟', '', '<div class="wr-avatar">' + esc((Array.from(R.author.key)[0] || '?').toUpperCase()) + '</div><h2 class="wr-h">' + esc(R.author.key) + '</h2><p class="wr-p">' + R.author.n + ' livros lidos</p>'));
       if (R.genre) { var g = gInfo(R.genre.key); S.push(scr('Gênero do ano', '🎭', '', '<div class="wr-avatar">' + esc(g.emoji) + '</div><h2 class="wr-h">' + esc(g.name) + '</h2><p class="wr-p">' + R.genre.n + ' livros concluídos</p>')); }
       if (R.streak) S.push(scr('Leitor constante', '🔥', '', '<div class="wr-big">' + num(R.streak) + '</div><p class="wr-p">dias seguidos com leitura</p>'));
+      if (R.shift) {
+        var SH = [['🦉', 'Madrugada', '0h às 6h'], ['🌅', 'Manhã', '6h às 12h'], ['☀️', 'Tarde', '12h às 18h'], ['🌙', 'Noite', '18h às 0h']][R.shift.i];
+        S.push(scr('Turno favorito', SH[0], SH[1], '<div class="wr-big">' + num(R.shift.pct) + '<small>%</small></div><p class="wr-p">do seu tempo de leitura foi de ' + SH[2] + '</p>'));
+      }
       if (R.newAuthors) S.push(scr('Novos horizontes', '🧩', '', '<div class="wr-big">' + num(R.newAuthors) + '</div><p class="wr-p">autor' + (R.newAuthors > 1 ? 'es' : '') + ' que você conheceu em ' + Y + '</p>'));
       var t = [['Média por livro', R.avgPages ? num(R.avgPages) + '<small>pág.</small>' : null], ['Livros por mês', num(R.perMonth, 1)],
         ['Nota média', R.avgRating ? '★ ' + num(R.avgRating, 1) : null], ['Dias lendo', R.days ? num(R.days) : null],
