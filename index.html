@@ -13058,6 +13058,8 @@ create policy "usuario ve sua wishlist" on wishlist
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function todayStr() { var d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
   function seen(y) { try { return !!localStorage.getItem('minha_estante_wr_seen_' + uid() + '_' + y); } catch (e) { return false; } }
+  // ano da meta: 01/01 a 30/12 é o ano atual; a partir de 31/12 já vale o próximo
+  function goalYear() { return todayStr() >= NOW + '-12-31' ? NOW + 1 : NOW; }
   function avail(y) { return todayStr() >= y + '-12-31'; }                       // liberada a partir de 31/12
   function inWin(y) { var t = todayStr(); return t >= y + '-12-31' && t <= (Number(y) + 1) + '-02-01' && !seen(y); } // destaque no Perfil até 01/02, só se ainda não abriu
   function dayOf(iso) { var d = new Date(iso); return isNaN(d) ? null : d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
@@ -13387,8 +13389,8 @@ create policy "usuario ve sua wishlist" on wishlist
   var editingGoal = null;
   function goalCard(y) {
     var g = getGoals()[y], has = Number(g) > 0, read = 0;
-    if (has && Number(y) === NOW) read = (state.books || []).filter(function (b) { return b.status === 'lido' && String(b.endDate || '').slice(0, 4) === String(y); }).length;
-    var line = has ? (Number(y) === NOW ? 'Meta: ' + g + ' livros · você já leu ' + read : 'Meta: ' + g + ' livros') : (g === 'none' ? 'Sem meta, lendo no seu ritmo' : 'Nenhuma meta definida');
+    if (has && Number(y) === goalYear()) read = (state.books || []).filter(function (b) { return b.status === 'lido' && String(b.endDate || '').slice(0, 4) === String(y); }).length;
+    var line = has ? (Number(y) === goalYear() ? 'Meta: ' + g + ' livros · você já leu ' + read : 'Meta: ' + g + ' livros') : (g === 'none' ? 'Sem meta, lendo no seu ritmo' : 'Nenhuma meta definida');
     var h = '<div class="wr-card"><b>Meta de ' + y + '</b><small>' + line + '</small>';
     if (editingGoal === String(y)) {
       h += '<div class="wr-row"><input id="wrG' + y + '" type="number" inputmode="numeric" min="1" max="999" placeholder="Livros" value="' + (has ? Number(g) : '') + '"><button data-act="gsave" data-y="' + y + '">Salvar</button></div>' +
@@ -13401,7 +13403,7 @@ create policy "usuario ve sua wishlist" on wishlist
   function renderPanel() {
     var ys = yearsWithData().filter(avail);
     steps = ['<div class="wr-panel"><div class="wr-k" style="text-align:center">Metas e retrospectivas</div>' +
-      '<div class="wr-sec">Meta de leitura</div>' + goalCard(NOW) + goalCard(NOW + 1) +
+      '<div class="wr-sec">Meta de leitura</div>' + goalCard(goalYear()) +
       '<div class="wr-sec" style="margin-top:18px">Retrospectivas literárias</div>' +
       (ys.length ? '<div class="wr-opts">' + ys.map(function (y) { return '<button class="wr-opt" data-wr="' + y + '">📖 Retrospectiva ' + y + '</button>'; }).join('') + '</div>'
         : '<p class="wr-p">As retrospectivas aparecem aqui a partir de 31/12 de cada ano.</p>') + '</div>'];
