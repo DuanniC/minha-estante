@@ -2872,7 +2872,8 @@ create policy "usuario ve sua wishlist" on wishlist
   var FORMATS = [
     { id: 'fisico', name: 'Livro físico', icon: '📖', info: 'Ritmo calculado individualmente para cada livro.' },
     { id: 'ipad',   name: 'iPad',         icon: '📱', info: 'Um ritmo geral para todos os livros lidos no iPad.' },
-    { id: 'kindle', name: 'Kindle',       icon: '📲', info: 'Um ritmo geral para todos os livros lidos no Kindle.' }
+    { id: 'kindle', name: 'Kindle',       icon: '📲', info: 'Um ritmo geral para todos os livros lidos no Kindle.' },
+    { id: 'audio',  name: 'Audiolivro',   icon: '🎧', info: 'Sem estimativa de tempo: o próprio app de áudio já mostra quanto falta.' }
   ];
   var IDS = FORMATS.map(function (f) { return f.id; });
   var MAX_SEC_PER_PAGE = 600; // sessões > 10 min/página = timer provavelmente esquecido
@@ -2976,6 +2977,7 @@ create policy "usuario ve sua wishlist" on wishlist
   function computePace(book, opts) {
     opts = opts || {};
     var fmt = norm(opts.format) || bookFormat(book);
+    if (fmt === 'audio') return { secondsPerPage: 0, sampleCount: 0, source: 'audio', format: fmt }; // audiolivro: sem ritmo nem estimativa
     var sessions = (opts.sessions || (typeof state !== 'undefined' && state.sessions) || []).slice();
     if (opts.extraSession && !sessions.some(function (s) { return s.startedAt === opts.extraSession.startedAt; })) sessions.push(opts.extraSession);
     var valid = sessions.filter(sessionOk), pool, source, limit;
@@ -2992,9 +2994,10 @@ create policy "usuario ve sua wishlist" on wishlist
     var rates = recent.map(function (s) { return s.durationSeconds / (s.pageEnd - s.pageStart); });
     return { secondsPerPage: median(rates), sampleCount: rates.length, source: source, format: fmt };
   }
-  function paceLabel(book) { var f = bookFormat(book); return f === 'fisico' ? 'Seu ritmo' : 'Ritmo no ' + info(f).name; }
+  function paceLabel(book) { var f = bookFormat(book); if (f === 'audio') return 'Audiolivro'; return f === 'fisico' ? 'Seu ritmo' : 'Ritmo no ' + info(f).name; }
   function estimateNote(book, est) {
     var f = bookFormat(book);
+    if (f === 'audio') return 'Informe a página equivalente onde parou';
     if (f === 'fisico') return est.secondsPerPage ? '✦ Sugestão pelo seu ritmo de leitura' : 'Seu ritmo aparece após a primeira sessão';
     var n = info(f).name;
     return est.secondsPerPage ? '✦ Sugestão pelo seu ritmo no ' + n : 'Seu ritmo no ' + n + ' aparece após a primeira sessão';
@@ -3020,7 +3023,7 @@ create policy "usuario ve sua wishlist" on wishlist
 
   /* ----- Configurações: aba "Formatos" ----- */
   function fmtPaceText(id) {
-    if (id === 'fisico') return info(id).info;
+    if (id === 'fisico' || id === 'audio') return info(id).info;
     var p = computePace(null, { format: id });
     if (!p.sampleCount) return info(id).info + ' O ritmo aparece após a primeira sessão.';
     var ppm = (60 / p.secondsPerPage).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -6641,12 +6644,15 @@ function showSessionResult(book, session) {
   if (!secPerPage && pagesRead > 0 && session.durationSeconds > 0) {
     secPerPage = session.durationSeconds / pagesRead;
   }
+  // audiolivro: o app de áudio já mostra o tempo que falta, então não estimamos
+  const isAudio = (() => { try { return EstanteFormats.bookFormat(book) === 'audio'; } catch (e) { return false; } })();
+  if (isAudio) secPerPage = 0;
 
   if (pagesLeft > 0 && secPerPage > 0) {
     const secsLeft = Math.round(secPerPage * pagesLeft);
     document.getElementById("sessionResultEstimate").innerHTML =
       `Nesse ritmo${EstanteFormats.paceTag(book)}, faltam <strong>${formatDuration(secsLeft)}</strong> pra terminar ✦`;
-  } else if (pagesLeft > 0) {
+  } else if (pagesLeft > 0 && !isAudio) {
     document.getElementById("sessionResultEstimate").innerHTML =
       `<em>Faltam ${pagesLeft} páginas</em>`;
   } else if (total > 0 && current >= total) {
@@ -13302,9 +13308,11 @@ create policy "usuario ve sua wishlist" on wishlist
       else if (act === 'gsave') {
         var gy = a.getAttribute('data-y'), gi = $('wrG' + gy), gv = parseInt(gi.value, 10);
         if (!(gv >= 1 && gv <= 999)) { gi.classList.add('bad'); return; }
-        saveGoal(gy, gv); renderPanel();
+        saveGoal(gy, gv); editingGoal = null; renderPanel();
       }
-      else if (act === 'gnone') { saveGoal(a.getAttribute('data-y'), 'none'); renderPanel(); }
+      else if (act === 'gnone') { saveGoal(a.getAttribute('data-y'), 'none'); editingGoal = null; renderPanel(); }
+      else if (act === 'gedit') { editingGoal = a.getAttribute('data-y'); renderPanel(); var ei = $('wrG' + editingGoal); if (ei) ei.focus(); }
+      else if (act === 'gcancel') { editingGoal = null; renderPanel(); }
       else if (act === 'no') answer(0);
       else if (act === 'save') {
         var v = parseInt($('wrGoal').value, 10);
@@ -13376,12 +13384,19 @@ create policy "usuario ve sua wishlist" on wishlist
   window.wrappedSettingsHTML = function () {
     return '<button onclick="wrOpenPanel()"><span class="pf-ico" style="background:#ddd0f5">✨</span><span>Metas e retrospectivas<small>Meta de leitura e retrospectivas literárias</small></span></button>';
   };
+  var editingGoal = null;
   function goalCard(y) {
     var g = getGoals()[y], has = Number(g) > 0, read = 0;
     if (has && Number(y) === NOW) read = (state.books || []).filter(function (b) { return b.status === 'lido' && String(b.endDate || '').slice(0, 4) === String(y); }).length;
     var line = has ? (Number(y) === NOW ? 'Meta: ' + g + ' livros · você já leu ' + read : 'Meta: ' + g + ' livros') : (g === 'none' ? 'Sem meta, lendo no seu ritmo' : 'Nenhuma meta definida');
-    return '<div class="wr-card"><b>Meta de ' + y + '</b><small>' + line + '</small><div class="wr-row"><input id="wrG' + y + '" type="number" inputmode="numeric" min="1" max="999" placeholder="Livros" value="' + (has ? Number(g) : '') + '"><button data-act="gsave" data-y="' + y + '">Salvar</button></div>' +
-      '<button class="wr-link" data-act="gnone" data-y="' + y + '">Ler sem meta em ' + y + '</button></div>';
+    var h = '<div class="wr-card"><b>Meta de ' + y + '</b><small>' + line + '</small>';
+    if (editingGoal === String(y)) {
+      h += '<div class="wr-row"><input id="wrG' + y + '" type="number" inputmode="numeric" min="1" max="999" placeholder="Livros" value="' + (has ? Number(g) : '') + '"><button data-act="gsave" data-y="' + y + '">Salvar</button></div>' +
+        '<button class="wr-link" data-act="gnone" data-y="' + y + '">Ler sem meta em ' + y + '</button> <button class="wr-link" data-act="gcancel" style="margin-left:12px">Cancelar</button>';
+    } else {
+      h += '<div class="wr-row"><button data-act="gedit" data-y="' + y + '">' + (has || g === 'none' ? '✏️ Editar' : '🎯 Definir meta') + '</button></div>';
+    }
+    return h + '</div>';
   }
   function renderPanel() {
     var ys = yearsWithData().filter(avail);
@@ -13394,7 +13409,7 @@ create policy "usuario ve sua wishlist" on wishlist
     ensureOverlay(); $('wrBadge').hidden = true; document.body.style.overflow = 'hidden';
     show(); $('wrNav').style.display = 'none'; $('wrProg').innerHTML = '';
   }
-  window.wrOpenPanel = renderPanel;
+  window.wrOpenPanel = function () { editingGoal = null; renderPanel(); };
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('[data-wr]'), t = e.target.closest && e.target.closest('[data-wr-test]');
     if (a) open(a.getAttribute('data-wr'), false);
