@@ -2375,10 +2375,10 @@ create policy "usuario ve sua wishlist" on wishlist
     </div>
     <div class="form-group">
       <label class="form-label">Formato de leitura</label>
-      <select class="form-select" id="newFormat"></select>
+      <select class="form-select" id="newFormat" onchange="updateAddPagesLabel()"></select>
     </div>
     <div class="form-group">
-      <label class="form-label">Total de páginas (opcional)</label>
+      <label class="form-label" id="newPagesLabel">Total de páginas (opcional)</label>
       <input type="number" class="form-input" id="newPages" min="1" placeholder="deixa vazio pra buscar automático">
     </div>
     <div class="form-group">
@@ -2411,7 +2411,7 @@ create policy "usuario ve sua wishlist" on wishlist
   <div class="modal">
     <div class="modal-handle"></div>
     <div class="modal-head">
-      <h2 class="modal-title"><em>Começando</em> leitura</h2>
+      <h2 class="modal-title" id="readingModalTitle"><em>Começando</em> leitura</h2>
       <button class="modal-close" onclick="closeReadingModal()">×</button>
     </div>
     <p class="modal-sub" id="readingModalBook"></p>
@@ -2421,7 +2421,7 @@ create policy "usuario ve sua wishlist" on wishlist
       <input type="date" class="form-input" id="startDate">
     </div>
     
-    <button class="form-btn" onclick="confirmStartReading()">Começar a ler ✦</button>
+    <button class="form-btn" id="confirmStartReadingBtn" onclick="confirmStartReading()">Começar a ler ✦</button>
   </div>
 </div>
 
@@ -2474,7 +2474,7 @@ create policy "usuario ve sua wishlist" on wishlist
     </div>
     <div class="form-group">
       <label class="form-label">Formato de leitura</label>
-      <select class="form-select" id="editFormat"></select>
+      <select class="form-select" id="editFormat" onchange="updateEditPagesLabels()"></select>
     </div>
     <div class="form-group">
       <label class="form-label">Sequência</label>
@@ -2512,11 +2512,11 @@ create policy "usuario ve sua wishlist" on wishlist
     
     <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
       <div class="form-group">
-        <label class="form-label">Página atual</label>
+        <label class="form-label" id="editPagesCurrentLabel">Página atual</label>
         <input type="number" class="form-input" id="editPagesCurrent" min="0" oninput="updateMarkReadVisibility(getBookById(editingBookId))">
       </div>
       <div class="form-group">
-        <label class="form-label">Total de páginas</label>
+        <label class="form-label" id="editPagesTotalLabel">Total de páginas</label>
         <input type="number" class="form-input" id="editPagesTotal" min="0" oninput="updateMarkReadVisibility(getBookById(editingBookId))">
       </div>
     </div>
@@ -2632,7 +2632,7 @@ create policy "usuario ve sua wishlist" on wishlist
 <div class="timer-overlay" id="timerOverlay">
   <div class="timer-bg" id="timerBg"></div>
   <div class="timer-header">
-    <div class="timer-label">sessão de leitura</div>
+    <div class="timer-label" id="timerLabel">sessão de leitura</div>
     <button class="timer-close" onclick="minimizeTimer()" aria-label="Minimizar">×</button>
   </div>
 
@@ -2805,7 +2805,7 @@ create policy "usuario ve sua wishlist" on wishlist
     <p class="session-eyebrow">SEU MOMENTO DE LEITURA ✦</p>
     <div class="modal-head"><h2 class="modal-title" id="sessionHeading">Salvar sessão</h2><button class="modal-close" onclick="closeSaveSession()" aria-label="Voltar à leitura">×</button></div>
     <div class="session-book"><div class="session-cover" id="sessionCover"></div><p class="modal-sub" id="saveSessionBook"></p></div>
-    <div class="session-metrics"><div class="session-metric"><span>Tempo de leitura</span><strong id="saveSessionInfo"></strong></div><div class="session-metric"><span id="sessionPaceLabel">Seu ritmo</span><strong id="sessionPace"></strong></div></div>
+    <div class="session-metrics"><div class="session-metric"><span id="sessionTimeLabel">Tempo de leitura</span><strong id="saveSessionInfo"></strong></div><div class="session-metric" id="sessionPaceBox"><span id="sessionPaceLabel">Seu ritmo</span><strong id="sessionPace"></strong></div></div>
     <div class="session-page-area">
       <label for="sessionPageEnd">Em qual página você parou?</label>
       <div class="session-page-controls"><button class="session-step" onclick="stepSessionPage(-1)" aria-label="Diminuir página">−</button><input type="number" class="session-page-input" id="sessionPageEnd" min="0" step="1" oninput="updateSessionPreview(true)" aria-describedby="sessionEstimate sessionPageError"><button class="session-step" onclick="stepSessionPage(1)" aria-label="Aumentar página">+</button></div>
@@ -2815,7 +2815,7 @@ create policy "usuario ve sua wishlist" on wishlist
     </div>
     <p class="session-error" id="sessionPageError" role="alert"></p>
     <button class="form-btn session-save" onclick="saveSession(false)"><span aria-hidden="true">✓</span> Salvar sessão</button>
-    <button class="session-return" onclick="closeSaveSession()">↶ Continuar lendo</button>
+    <button class="session-return" id="sessionReturnBtn" onclick="closeSaveSession()">↶ Continuar lendo</button>
   </div>
 </div>
 
@@ -2824,7 +2824,7 @@ create policy "usuario ve sua wishlist" on wishlist
   <div class="modal">
     <div class="modal-handle"></div>
     <div class="modal-head">
-      <h2 class="modal-title"><em>Você leu! ✦</em></h2>
+      <h2 class="modal-title"><em id="sessionResultTitle">Você leu! ✦</em></h2>
       <button class="modal-close" onclick="closeSessionResult()">×</button>
     </div>
     <p class="modal-sub" id="sessionResultDate"></p>
@@ -2873,7 +2873,7 @@ create policy "usuario ve sua wishlist" on wishlist
     { id: 'fisico', name: 'Livro físico', icon: '📖', info: 'Ritmo calculado individualmente para cada livro.' },
     { id: 'ipad',   name: 'iPad',         icon: '📱', info: 'Um ritmo geral para todos os livros lidos no iPad.' },
     { id: 'kindle', name: 'Kindle',       icon: '📲', info: 'Um ritmo geral para todos os livros lidos no Kindle.' },
-    { id: 'audio',  name: 'Audiolivro',   icon: '🎧', info: 'Sem estimativa de tempo: o próprio app de áudio já mostra quanto falta.' }
+    { id: 'audio',  name: 'Audiolivro',   icon: '🎧', info: 'Sem páginas nem estimativa: você só acompanha o capítulo em que parou.' }
   ];
   var IDS = FORMATS.map(function (f) { return f.id; });
   var MAX_SEC_PER_PAGE = 600; // sessões > 10 min/página = timer provavelmente esquecido
@@ -2997,7 +2997,7 @@ create policy "usuario ve sua wishlist" on wishlist
   function paceLabel(book) { var f = bookFormat(book); if (f === 'audio') return 'Audiolivro'; return f === 'fisico' ? 'Seu ritmo' : 'Ritmo no ' + info(f).name; }
   function estimateNote(book, est) {
     var f = bookFormat(book);
-    if (f === 'audio') return 'Informe a página equivalente onde parou';
+    if (f === 'audio') return 'Informe o capítulo em que parou';
     if (f === 'fisico') return est.secondsPerPage ? '✦ Sugestão pelo seu ritmo de leitura' : 'Seu ritmo aparece após a primeira sessão';
     var n = info(f).name;
     return est.secondsPerPage ? '✦ Sugestão pelo seu ritmo no ' + n : 'Seu ritmo no ' + n + ' aparece após a primeira sessão';
@@ -3054,7 +3054,34 @@ create policy "usuario ve sua wishlist" on wishlist
     FORMATS: FORMATS, info: info, norm: norm, normList: normList,
     getUserFormats: getUserFormats, metaFormats: metaFormats, setUserFormats: setUserFormats,
     bookFormat: bookFormat, setBookFormat: setBookFormat, fromRow: fromRow, defaultFormat: defaultFormat, fillSelect: fillSelect,
-    computePace: computePace, paceLabel: paceLabel, estimateNote: estimateNote, paceTag: paceTag
+    computePace: computePace, paceLabel: paceLabel, estimateNote: estimateNote, paceTag: paceTag,
+    isAudio: function (book) { return bookFormat(book) === 'audio'; }
+  };
+  // audiolivro: usa os mesmos campos de progresso, mas eles guardam CAPÍTULOS (atual / total)
+  window.isAudioBook = function (book) { return !!book && bookFormat(book) === 'audio'; };
+  // páginas que contam nas estatísticas (audiolivro não tem páginas)
+  window.statPages = function (book) { return window.isAudioBook(book) ? 0 : (parseInt(book && book.pagesTotal) || 0); };
+  // textos do fluxo de leitura: audiolivro "ouve", os demais formatos continuam "lendo"
+  window.listenWords = function (book) {
+    var a = window.isAudioBook(book);
+    return a
+      ? { start: 'Dar play', cont: 'Dar play', modalTitle: '<em>Começando</em> a escuta', timerLabel: 'sessão de escuta', status: 'ouvindo agora', timeCap: 'Tempo de escuta', timeDone: 'Tempo ouvido', timeLower: 'tempo ouvido', back: '↶ Continuar ouvindo', result: 'Você ouviu! ✦' }
+      : { start: 'Começar a ler ✦', cont: 'Continuar lendo', modalTitle: '<em>Começando</em> leitura', timerLabel: 'sessão de leitura', status: 'lendo agora', timeCap: 'Tempo de leitura', timeDone: 'Tempo lido', timeLower: 'tempo lido', back: '↶ Continuar lendo', result: 'Você leu! ✦' };
+  };
+  window.updateAddPagesLabel = function () {
+    var sel = document.getElementById('newFormat'), lab = document.getElementById('newPagesLabel'), inp = document.getElementById('newPages');
+    var audio = !!sel && sel.value === 'audio';
+    if (lab) lab.textContent = audio ? 'Total de capítulos (opcional)' : 'Total de páginas (opcional)';
+    if (inp) inp.placeholder = audio ? 'quantos capítulos tem o audiolivro?' : 'deixa vazio pra buscar automático';
+  };
+  window.updateEditPagesLabels = function () {
+    var sel = document.getElementById('editFormat');
+    var audio = !!sel && sel.value === 'audio';
+    var a = document.getElementById('editPagesCurrentLabel'), b = document.getElementById('editPagesTotalLabel');
+    if (a) a.textContent = audio ? 'Capítulo atual' : 'Página atual';
+    if (b) b.textContent = audio ? 'Total de capítulos' : 'Total de páginas';
+    var sb = document.getElementById('startReadingBtn');
+    if (sb) sb.textContent = audio ? 'Dar play' : 'Começar a ler ✦';
   };
   document.addEventListener('DOMContentLoaded', function () { window.renderSignupFormats(); });
 })();
@@ -5501,13 +5528,16 @@ function renderGenres() {
         
         // Progresso de páginas
         let progressHTML = '';
+        const bookIsAudio = isAudioBook(book);
         if (book.pagesTotal && book.pagesTotal > 0) {
           const current = book.pagesCurrent || 0;
           const pct = Math.min(100, (current / book.pagesTotal) * 100);
           progressHTML = `
-            <div class="reading-progress-text">pág. ${current} / ${book.pagesTotal} · ${Math.round(pct)}%</div>
+            <div class="reading-progress-text">${bookIsAudio ? 'cap.' : 'pág.'} ${current} / ${book.pagesTotal} · ${Math.round(pct)}%</div>
             <div class="reading-progress-bar"><div class="reading-progress-fill" style="width:${pct}%"></div></div>
           `;
+        } else if (bookIsAudio) {
+          progressHTML = `<div class="reading-progress-text">${(book.pagesCurrent || 0) > 0 ? 'capítulo ' + book.pagesCurrent : 'capítulo atual não informado'}</div>`;
         }
         
         const hasPages = book.pagesTotal && book.pagesTotal > 0;
@@ -5521,8 +5551,8 @@ function renderGenres() {
         const shortTime = shortReadingTime;
         const statsHTML = `
           <div class="reading-stats">
-            <div class="reading-stat"><b>${pagesLeft === null ? "—" : pagesLeft}</b><span>págs. restantes</span></div>
-            <div class="reading-stat"><b id="readTime-${book.id}">${shortTime(totalSecs)}</b><span>tempo lido</span></div>
+            <div class="reading-stat"><b>${pagesLeft === null ? "—" : pagesLeft}</b><span>${bookIsAudio ? "caps. restantes" : "págs. restantes"}</span></div>
+            <div class="reading-stat"><b id="readTime-${book.id}">${shortTime(totalSecs)}</b><span>${listenWords(book).timeLower}</span></div>
             <div class="reading-stat"><b>${book.startDate ? book.startDate.split("-").reverse().slice(0,2).join("/") : "—"}</b><span>início</span></div>
           </div>`;
         const isCompact = getReadingLayout() === "compact";
@@ -5540,7 +5570,7 @@ function renderGenres() {
             </div>
             ${statsHTML}
             <div class="reading-actions">
-              <button class="reading-btn primary" onclick="event.stopPropagation(); startSession(${book.id})">${isCompact ? "Continuar" : "Continuar lendo"} <span class="arrow">→</span></button>
+              <button class="reading-btn primary" onclick="event.stopPropagation(); startSession(${book.id})">${isCompact ? "Continuar" : listenWords(book).cont} <span class="arrow">→</span></button>
             </div>
           </div>
         `;
@@ -5553,7 +5583,7 @@ function renderGenres() {
 
         const metaKey = coverKey(book.t, book.a);
         const needsCoverLookup = !savedCover && !hasFixedCover(book) && !(state.covers && state.covers[metaKey] === "NONE");
-        const needsPagesLookup = !book.pagesTotal && !pagesWasChecked(metaKey);
+        const needsPagesLookup = !bookIsAudio && !book.pagesTotal && !pagesWasChecked(metaKey);
         if (needsCoverLookup || needsPagesLookup) {
           queueMeta(book.t, book.a).then(meta => {
             if (!alreadyShowedSavedCover && meta.cover) {
@@ -5564,7 +5594,7 @@ function renderGenres() {
               applyReadingCardTheme(card, meta.cover);
             }
             // Aplica páginas se não tinha
-            if (meta.pages && !book.pagesTotal) {
+            if (meta.pages && !book.pagesTotal && !bookIsAudio) {
               book.pagesTotal = meta.pages;
               saveState();
               pushBook(book);
@@ -6302,7 +6332,10 @@ function openTimer() {
   document.getElementById("timerTitle").textContent = book.t;
   document.getElementById("timerAuthor").textContent = `por ${book.a}`;
   
-  if (book.pagesTotal) {
+  if (isAudioBook(book)) {
+    const current = book.pagesCurrent || 0;
+    document.getElementById("timerPages").textContent = book.pagesTotal ? `capítulo ${current} de ${book.pagesTotal}` : (current ? `capítulo ${current}` : '');
+  } else if (book.pagesTotal) {
     const current = book.pagesCurrent || 0;
     document.getElementById("timerPages").textContent = `página ${current} de ${book.pagesTotal}`;
   } else {
@@ -6402,12 +6435,15 @@ function updatePauseButton() {
   const st = document.getElementById("timerStatus");
   if (st) {
     st.classList.toggle("paused", !!timerState.pausedAt);
-    st.querySelector("span").textContent = timerState.pausedAt ? "pausado" : "lendo agora";
+    const _tb = getBookById(timerState.bookId);
+    st.querySelector("span").textContent = timerState.pausedAt ? "pausado" : listenWords(_tb).status;
+    const _tl = document.getElementById("timerLabel");
+    if (_tl) _tl.textContent = listenWords(_tb).timerLabel;
   }
 }
 
 function cancelTimer() {
-  if (!confirm("Cancelar sessão? O tempo lido não vai ser salvo.")) return;
+  if (!confirm("Cancelar sessão? O " + listenWords(timerState ? getBookById(timerState.bookId) : null).timeLower + " não vai ser salvo.")) return;
   clearInterval(timerInterval);
   timerInterval = null;
   timerState = null;
@@ -6462,7 +6498,7 @@ function openSaveSession() {
   const dateStr = `${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')}/${now.getFullYear()} às ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
   document.getElementById("saveSessionInfo").innerHTML = `
     <strong>${dateStr}</strong><br>
-    Tempo lido: <strong>${timeStr}</strong>
+    ${listenWords(book).timeDone}: <strong>${timeStr}</strong>
   `;
   
   const pageTotal = book.pagesTotal || 0;
@@ -6507,8 +6543,10 @@ async function saveSession(markAsRead) {
   session.pageEnd = pageEnd;
   session.endedAt = new Date().toISOString();
   
-  // Atualiza página atual do livro
+  // Atualiza página atual do livro (audiolivro: capítulo atual)
   book.pagesCurrent = pageEnd;
+  // audiolivro: o número é um capítulo, então não entra no histórico como páginas lidas
+  if (isAudioBook(book)) { session.pageStart = null; session.pageEnd = null; }
   
   if (markAsRead) {
     book.status = "lido";
@@ -6543,7 +6581,7 @@ async function saveSession(markAsRead) {
 }
 
 function discardSession() {
-  if (!confirm("Descartar essa sessão? O tempo lido será perdido.")) return;
+  if (!confirm("Descartar essa sessão? O " + listenWords(pendingSession ? getBookById(pendingSession.bookId) : null).timeLower + " será perdido.")) return;
   clearInterval(timerInterval);
   timerInterval = null;
   timerState = null;
@@ -6598,6 +6636,7 @@ function showSessionResult(book, session) {
   const today = new Date();
   const dateStr = `${String(today.getDate()).padStart(2,'0')}/${String(today.getMonth()+1).padStart(2,'0')}/${today.getFullYear()}`;
   document.getElementById("sessionResultDate").textContent = dateStr;
+  document.getElementById("sessionResultTitle").textContent = listenWords(book).result;
   
   // Cover dentro do círculo
   const inner = document.getElementById("progressInner");
@@ -6624,7 +6663,10 @@ function showSessionResult(book, session) {
   document.getElementById("sessionResultTime").textContent = formatDuration(session.durationSeconds);
   
   const pagesRead = Math.max(0, (session.pageEnd || 0) - (session.pageStart || 0));
-  if (total > 0) {
+  if (isAudioBook(book)) {
+    document.getElementById("sessionResultPages").textContent =
+      total > 0 ? `capítulo ${current} de ${total}` : (current > 0 ? `capítulo ${current}` : '');
+  } else if (total > 0) {
     document.getElementById("sessionResultPages").textContent = 
       pagesRead > 0 
         ? `${pagesRead} página${pagesRead > 1 ? 's' : ''} · agora em ${current}/${total}`
@@ -6652,9 +6694,10 @@ function showSessionResult(book, session) {
     const secsLeft = Math.round(secPerPage * pagesLeft);
     document.getElementById("sessionResultEstimate").innerHTML =
       `Nesse ritmo${EstanteFormats.paceTag(book)}, faltam <strong>${formatDuration(secsLeft)}</strong> pra terminar ✦`;
-  } else if (pagesLeft > 0 && !isAudio) {
-    document.getElementById("sessionResultEstimate").innerHTML =
-      `<em>Faltam ${pagesLeft} páginas</em>`;
+  } else if (pagesLeft > 0) {
+    document.getElementById("sessionResultEstimate").innerHTML = isAudio
+      ? `<em>Falta${pagesLeft > 1 ? 'm' : ''} ${pagesLeft} capítulo${pagesLeft > 1 ? 's' : ''}</em>`
+      : `<em>Faltam ${pagesLeft} páginas</em>`;
   } else if (total > 0 && current >= total) {
     document.getElementById("sessionResultEstimate").innerHTML =
       `<em>Você terminou o livro ✦</em>`;
@@ -6679,9 +6722,16 @@ document.getElementById("sessionResultModal").addEventListener("click", (e) => {
 // ============ INICIAR LEITURA ============
 let readingBookId = null;
 
+function applyReadingModalWords(book) {
+  const w = listenWords(book);
+  document.getElementById("readingModalTitle").innerHTML = w.modalTitle;
+  document.getElementById("confirmStartReadingBtn").textContent = w.start;
+}
+
 function startReading() {
   if (!currentBook) return;
   readingBookId = currentBook.id;
+  applyReadingModalWords(currentBook);
   document.getElementById("readingModalBook").textContent = `"${currentBook.t}" — ${currentBook.a}`;
   document.getElementById("startDate").value = todayISO();
   document.getElementById("readingModal").classList.add("open");
@@ -6691,6 +6741,7 @@ function quickStart(id) {
   const book = getBookById(id);
   if (!book) return;
   readingBookId = id;
+  applyReadingModalWords(book);
   document.getElementById("readingModalBook").textContent = `"${book.t}" — ${book.a}`;
   document.getElementById("startDate").value = todayISO();
   document.getElementById("readingModal").classList.add("open");
@@ -6756,9 +6807,10 @@ function bookRatingText(book) {
 function bookProgressText(book) {
   const current = book.pagesCurrent || 0;
   const total = book.pagesTotal || 0;
-  if (!total) return current ? `Página ${current}` : 'Não informado';
+  const unit = isAudioBook(book) ? 'capítulo' : 'página';
+  if (!total) return current ? `${unit === 'capítulo' ? 'Capítulo' : 'Página'} ${current}` : 'Não informado';
   const pct = Math.min(100, Math.round((current / total) * 100));
-  return `${current} de ${total} páginas · ${pct}%`;
+  return `${current} de ${total} ${unit}s · ${pct}%`;
 }
 
 function renderBookViewCover(book) {
@@ -6790,7 +6842,8 @@ function openBookViewModal(bookId) {
   const seriesText = getManualSeriesLabel(book) || 'Livro único';
   const startText = book.startDate ? formatDate(book.startDate) : 'Não informado';
   const endText = book.endDate ? formatDate(book.endDate) : 'Não informado';
-  const totalPagesText = book.pagesTotal ? `${book.pagesTotal} páginas` : 'Não informado';
+  const viewIsAudio = isAudioBook(book);
+  const totalPagesText = book.pagesTotal ? `${book.pagesTotal} ${viewIsAudio ? 'capítulos' : 'páginas'}` : 'Não informado';
   const favoriteText = book.favorite ? 'Sim' : 'Não';
   const statusText = book.status === 'lido' ? 'Já lido' : (book.status === 'pendente' ? 'Pendente' : 'Lendo agora');
   const title = escapeHtml(book.t || 'Livro sem título');
@@ -6808,7 +6861,7 @@ function openBookViewModal(bookId) {
       ${bookViewInfo('Sequência', seriesText)}
     `;
     actions = `
-      <button class="form-btn" onclick="startReadingFromView()">Começar a ler ✦</button>
+      <button class="form-btn" onclick="startReadingFromView()">${listenWords(book).start}</button>
       <button class="form-btn secondary" onclick="editBookFromView()">Editar livro</button>
     `;
   } else if (book.status === 'lido') {
@@ -6818,7 +6871,7 @@ function openBookViewModal(bookId) {
       ${bookViewInfo('Gênero', genreText)}
       ${bookViewInfo('Sequência', seriesText)}
       ${bookViewInfo('Data de começo e fim', `${startText} → ${endText}`)}
-      ${bookViewInfo('Total de páginas', totalPagesText)}
+      ${bookViewInfo(viewIsAudio ? 'Total de capítulos' : 'Total de páginas', totalPagesText)}
       ${bookViewInfo('Avaliação', bookRatingText(book))}
       ${favoriteInfo}
       ${topGeneralInfo}
@@ -6837,10 +6890,10 @@ function openBookViewModal(bookId) {
       <div class="book-view-info">
         <div class="book-view-label">Progresso</div>
         <div class="book-view-progress-edit">
-          <input type="number" class="form-input" id="viewPagesCurrent" min="0" value="${book.pagesCurrent || 0}" aria-label="Página atual" oninput="updateViewFinishVisibility()">
+          <input type="number" class="form-input" id="viewPagesCurrent" min="0" value="${book.pagesCurrent || 0}" aria-label="${viewIsAudio ? 'Capítulo atual' : 'Página atual'}" oninput="updateViewFinishVisibility()">
           <button class="form-btn secondary" onclick="saveProgressFromView()" style="margin:0; width:auto; padding:0 16px; height:48px;">Salvar</button>
         </div>
-        <div class="book-view-value" style="margin-top:8px; color:var(--ink-soft);">${book.pagesTotal ? `de ${book.pagesTotal} páginas` : 'Total de páginas não informado'}</div>
+        <div class="book-view-value" style="margin-top:8px; color:var(--ink-soft);">${book.pagesTotal ? `de ${book.pagesTotal} ${viewIsAudio ? 'capítulos' : 'páginas'}` : (viewIsAudio ? 'Total de capítulos não informado' : 'Total de páginas não informado')}</div>
       </div>
     `;
     finishReadingCard = `
@@ -7050,7 +7103,7 @@ function saveProgressFromView() {
   if (!book) return;
   const input = document.getElementById('viewPagesCurrent');
   const value = parseInt(input && input.value);
-  if (isNaN(value) || value < 0) { alert('Informe uma página válida.'); return; }
+  if (isNaN(value) || value < 0) { alert(isAudioBook(book) ? 'Informe um capítulo válido.' : 'Informe uma página válida.'); return; }
   book.pagesCurrent = value;
   saveState();
   pushBook(book);
@@ -7087,6 +7140,7 @@ function openEditModal(bookId) {
   document.getElementById("editEndDate").value = book.endDate || todayISO();
   document.getElementById("editPagesCurrent").value = book.pagesCurrent || '';
   document.getElementById("editPagesTotal").value = book.pagesTotal || '';
+  updateEditPagesLabels();
   const editSeriesTypeEl = document.getElementById("editSeriesType");
   if (editSeriesTypeEl) editSeriesTypeEl.value = book.seriesType || "unico";
   setupSeriesControls("edit", book);
@@ -7102,8 +7156,8 @@ function openEditModal(bookId) {
   document.getElementById("editModal").classList.add("open");
   lockPageBehindModal();
   
-  // Busca páginas se não tiver
-  if (!book.pagesTotal) {
+  // Busca páginas se não tiver (audiolivro não tem páginas)
+  if (!book.pagesTotal && !isAudioBook(book)) {
     fetchPages(book.t, book.a).then(pages => {
       if (pages) {
         const input = document.getElementById("editPagesTotal");
@@ -8094,6 +8148,7 @@ function getSeriesFormData(prefix, type) {
 function openAddBook() {
   closeMenu();
   EstanteFormats.fillSelect(document.getElementById("newFormat"), EstanteFormats.defaultFormat());
+  updateAddPagesLabel();
   const select = document.getElementById("newGenre");
   select.innerHTML = Object.entries(GENRES).map(([k, g]) => 
     `<option value="${k}"${currentGenre === k ? ' selected' : ''}>${g.emoji} ${g.name}</option>`
@@ -11268,6 +11323,7 @@ function getProfileReadingStats(yearFilter = '') {
     : allReadBooks;
 
   const pagesRead = readBooks.reduce((sum, b) => {
+    if (isAudioBook(b)) return sum;
     return sum + (parseInt(b.pagesTotal) || parseInt(b.pagesCurrent) || parseInt(b.pages) || parseInt(b.p) || 0);
   }, 0);
 
@@ -12096,7 +12152,7 @@ function renderProfileSummary() {
 
     // ── Cálculos ──
     const totalBooks = readBooks.length;
-    const totalPages = readBooks.reduce((s, b) => s + (parseInt(b.pagesTotal) || 0), 0);
+    const totalPages = readBooks.reduce((s, b) => s + statPages(b), 0);
     const avgPages = totalBooks ? Math.round(totalPages / totalBooks) : 0;
 
     // Páginas por dia: usa dias reais de leitura, não o ano inteiro.
@@ -12159,7 +12215,7 @@ function renderProfileSummary() {
     const topAuthors = Object.entries(byAuthor).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
     // Maior e menor livro lido (com páginas registradas)
-    const withPages = readBooks.filter(b => parseInt(b.pagesTotal) > 0);
+    const withPages = readBooks.filter(b => statPages(b) > 0);
     withPages.sort((a, b) => parseInt(b.pagesTotal) - parseInt(a.pagesTotal));
     const biggestBook = withPages[0] || null;
     const smallestBook = withPages[withPages.length - 1] || null;
@@ -12246,7 +12302,7 @@ function renderProfileSummary() {
       years.forEach(year => {
         const count = byYear[year];
         const booksOfYear = allRead.filter(b => String(b.endDate || '').slice(0, 4) === year);
-        const pagesOfYear = booksOfYear.reduce((s, b) => s + (parseInt(b.pagesTotal) || 0), 0);
+        const pagesOfYear = booksOfYear.reduce((s, b) => s + statPages(b), 0);
 
         // Mês mais produtivo
         const mByMonth = {};
@@ -12734,7 +12790,7 @@ create policy "usuario ve sua wishlist" on wishlist
   var TYPE_LABEL = { duologia: 'Duologia', trilogia: 'Trilogia', saga: 'Saga' };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
-  function pages(b) { return parseInt(b.pagesTotal) || 0; }
+  function pages(b) { return statPages(b); }
   function yearOf(d) { var y = String(d || '').slice(0, 4); return /^\d{4}$/.test(y) ? y : null; }
   function readYear(b) { return yearOf(b.endDate); }
   function abandonYear(b) { return yearOf(b.endDate) || yearOf(b.startDate); }
@@ -13052,7 +13108,7 @@ create policy "usuario ve sua wishlist" on wishlist
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function $(id) { return document.getElementById(id); }
-  function pg(b) { return parseInt(b.pagesTotal) || 0; }
+  function pg(b) { return statPages(b); }
   function ymd(d) { return /^\d{4}-\d{2}-\d{2}/.test(d || '') ? String(d).slice(0, 10) : null; }
   function utc(s) { return Date.parse(s + 'T00:00:00Z'); }
   function p2(n) { return (n < 10 ? '0' : '') + n; }
@@ -13599,8 +13655,21 @@ openSaveSession = function() {
   const book = getBookById(pendingSession.bookId);
   if (!book) return;
   const estimate = estimateReadingPage(state.sessions || [], book.id, pendingSession.durationSeconds, pendingSession.pageStart, book.pagesTotal || 0);
-  document.getElementById('sessionPageEnd').value = estimate.page;
-  document.getElementById('sessionPageEnd').min = pendingSession.pageStart;
+  const audio = isAudioBook(book);
+  const lw = listenWords(book);
+  document.getElementById('sessionTimeLabel').textContent = lw.timeCap;
+  document.getElementById('sessionReturnBtn').textContent = lw.back;
+  document.querySelector('#saveSessionModal .modal-close').setAttribute('aria-label', audio ? 'Voltar à escuta' : 'Voltar à leitura');
+  const pageLabel = document.querySelector('label[for="sessionPageEnd"]');
+  if (pageLabel) pageLabel.textContent = audio ? 'Em qual capítulo você parou?' : 'Em qual página você parou?';
+  const stepBtns = document.querySelectorAll('#saveSessionModal .session-step');
+  if (stepBtns[0]) stepBtns[0].setAttribute('aria-label', audio ? 'Diminuir capítulo' : 'Diminuir página');
+  if (stepBtns[1]) stepBtns[1].setAttribute('aria-label', audio ? 'Aumentar capítulo' : 'Aumentar página');
+  const paceBox = document.getElementById('sessionPaceBox');
+  if (paceBox) paceBox.style.display = audio ? 'none' : '';
+  document.getElementById('sessionPageTotal').textContent = book.pagesTotal ? 'de ' + book.pagesTotal + (audio ? ' capítulos' : '') : '';
+  document.getElementById('sessionPageEnd').value = audio ? (book.pagesCurrent || '') : estimate.page;
+  document.getElementById('sessionPageEnd').min = audio ? 0 : pendingSession.pageStart;
   if (book.pagesTotal) document.getElementById('sessionPageEnd').max = book.pagesTotal;
   else document.getElementById('sessionPageEnd').removeAttribute('max');
   document.getElementById('saveSessionInfo').textContent = formatDuration(pendingSession.durationSeconds);
@@ -13608,7 +13677,7 @@ openSaveSession = function() {
   document.getElementById('sessionCover').innerHTML = document.getElementById('timerCover').innerHTML;
   document.getElementById('sessionEstimate').textContent = EstanteFormats.estimateNote(book, estimate);
   document.getElementById('sessionPaceLabel').textContent = EstanteFormats.paceLabel(book);
-  document.getElementById('sessionStart').textContent = 'Começou na pág. ' + pendingSession.pageStart;
+  document.getElementById('sessionStart').textContent = audio ? (pendingSession.pageStart > 0 ? 'Você estava no capítulo ' + pendingSession.pageStart : '') : 'Começou na pág. ' + pendingSession.pageStart;
   document.getElementById('sessionPageError').textContent = '';
   updateSessionPreview(false);
   saveTimerState();
@@ -13620,11 +13689,12 @@ function updateSessionPreview(edited) {
   const book = getBookById(pendingSession.bookId);
   if (!book) return;
   const page = Number(document.getElementById('sessionPageEnd').value);
+  const audio = isAudioBook(book);
   const percent = book.pagesTotal ? Math.max(0, Math.min(100, Math.round(page / book.pagesTotal * 100))) : 0;
   document.getElementById('sessionProgress').style.width = percent + '%';
-  document.getElementById('sessionPercent').textContent = book.pagesTotal ? percent + '% do livro' : Math.max(0, page - pendingSession.pageStart) + ' páginas lidas';
+  document.getElementById('sessionPercent').textContent = book.pagesTotal ? percent + '% do livro' : (audio ? '' : Math.max(0, page - pendingSession.pageStart) + ' páginas lidas');
   document.getElementById('sessionPageError').textContent = '';
-  if (edited) document.getElementById('sessionEstimate').textContent = '✓ Página ajustada por você';
+  if (edited) document.getElementById('sessionEstimate').textContent = audio ? '✓ Capítulo ajustado por você' : '✓ Página ajustada por você';
 }
 function stepSessionPage(delta) {
   const input = document.getElementById('sessionPageEnd');
@@ -13638,6 +13708,14 @@ saveSession = async function(markAsRead) {
   if (!book) return;
   const input = document.getElementById('sessionPageEnd');
   const page = Number(input.value);
+  if (isAudioBook(book)) {
+    if (!input.value.trim() || !Number.isInteger(page) || page < 0 || (book.pagesTotal && page > book.pagesTotal)) {
+      document.getElementById('sessionPageError').textContent = 'Informe o capítulo em que você parou' + (book.pagesTotal ? ' (de 0 a ' + book.pagesTotal + ')' : '') + '.';
+      input.focus(); return;
+    }
+    await originalSaveSession(markAsRead);
+    return;
+  }
   if (!input.value.trim() || !Number.isInteger(page) || page < pendingSession.pageStart || (book.pagesTotal && page > book.pagesTotal)) {
     document.getElementById('sessionPageError').textContent = 'Informe uma página entre ' + pendingSession.pageStart + (book.pagesTotal ? ' e ' + book.pagesTotal : ' e o final do livro') + '.';
     input.focus(); return;
@@ -13756,7 +13834,7 @@ function openFinishCelebration(book, session) {
   document.getElementById('celebBookAuthor').textContent = book.a || '';
   const parts = [];
   if (session && session.durationSeconds > 0) parts.push(formatDuration(session.durationSeconds) + ' nesta sessão');
-  if (book.pagesTotal) parts.push(book.pagesTotal + ' páginas');
+  if (book.pagesTotal) parts.push(book.pagesTotal + (isAudioBook(book) ? ' capítulos' : ' páginas'));
   document.getElementById('celebBookStats').textContent = parts.join(' · ');
 
   // Capa (usa a salva; se não houver, busca como no resultado da sessão)
