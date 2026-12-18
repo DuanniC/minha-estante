@@ -1237,6 +1237,11 @@ button { font-family: inherit; }
 .login-enter-btn:disabled { opacity: .5; cursor: default; transform: none; }
 .login-err { background: #ffe3e8; color: #b23b5a; border-radius: 14px; padding: 11px 14px; font-size: 13px; margin-top: 12px; display: none; line-height: 1.4; }
 .login-err.show { display: block; }
+.login-feedback { background: #e7f6ee; color: #286b4b; border-radius: 14px; padding: 11px 14px; font-size: 13px; margin-top: 12px; display: none; line-height: 1.4; }
+.login-feedback.show { display: block; }
+.login-forgot { display: block; margin: 14px auto 0; padding: 4px 8px; border: 0; background: transparent; color: var(--ink-soft); font: 600 13px var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.login-forgot:focus-visible, .login-back:focus-visible { outline: 2px solid var(--rose-deep); outline-offset: 3px; }
+.login-back { width: 100%; margin-top: 8px; padding: 12px; border: 0; border-radius: 100px; background: transparent; color: var(--ink-soft); font: 600 14px var(--font-body); cursor: pointer; }
 .login-deco { position: absolute; top: 18px; right: 24px; font-family: var(--font-display); font-size: 36px; color: var(--rose-deep); opacity: .5; transform: rotate(15deg); }
 
 /* ---------- Setup (sincronização) ---------- */
@@ -2075,6 +2080,16 @@ html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-si
         <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password">
       </div>
       <button class="login-enter-btn" id="loginEnterBtn" onclick="doLogin()">Entrar ✦</button>
+      <button type="button" class="login-forgot" id="forgotPasswordBtn" onclick="showForgotPassword()">Esqueci minha senha</button>
+    </div>
+
+    <div id="forgotForm" style="display:none;">
+      <div class="login-field">
+        <label for="recoveryEmail">E-mail cadastrado</label>
+        <input type="email" id="recoveryEmail" placeholder="seu@email.com" autocomplete="email" required>
+      </div>
+      <button class="login-enter-btn" id="recoveryBtn" onclick="requestPasswordReset()">Enviar link de recuperação ✦</button>
+      <button type="button" class="login-back" onclick="switchLoginTab('entrar')">Voltar para entrar</button>
     </div>
 
     <div id="cadastroForm" style="display:none;">
@@ -2105,7 +2120,30 @@ html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-si
       <button class="login-enter-btn" id="cadastroBtn" onclick="doSignUp()">Criar conta ✦</button>
     </div>
 
-    <div class="login-err" id="loginErr"></div>
+    <div class="login-feedback" id="loginFeedback" role="status"></div>
+    <div class="login-err" id="loginErr" role="alert"></div>
+  </div>
+</div>
+
+<div class="login-overlay" id="resetOverlay" style="display:none;">
+  <div class="login-box">
+    <div class="login-deco">✦</div>
+    <div class="login-title">Nova<br><em>senha</em></div>
+    <div class="login-sub" id="resetSub">crie uma nova senha para proteger sua conta ✦</div>
+    <div id="resetForm">
+      <div class="login-field">
+        <label for="resetPassword">Nova senha</label>
+        <input type="password" id="resetPassword" placeholder="mínimo 6 caracteres" autocomplete="new-password" minlength="6" required>
+      </div>
+      <div class="login-field">
+        <label for="resetPasswordConfirm">Confirme a nova senha</label>
+        <input type="password" id="resetPasswordConfirm" placeholder="digite a senha novamente" autocomplete="new-password" minlength="6" required>
+      </div>
+      <button class="login-enter-btn" id="resetPasswordBtn" onclick="updateRecoveredPassword()">Salvar nova senha ✦</button>
+    </div>
+    <button type="button" class="login-back" id="resetBackBtn" onclick="returnToLogin()" style="display:none;">Voltar para entrar</button>
+    <div class="login-feedback" id="resetFeedback" role="status"></div>
+    <div class="login-err" id="resetErr" role="alert"></div>
   </div>
 </div>
 
@@ -3399,13 +3437,33 @@ function switchLoginTab(tab) {
   _selectedGender = null; window._selectedGender = null;
   if (window.resetSignupFormats) window.resetSignupFormats();
   _loginTab = tab;
+  document.querySelector(".login-tabs").style.display = "flex";
+  document.getElementById("forgotForm").style.display = "none";
   document.getElementById("loginForm").style.display    = tab === "entrar"   ? "block" : "none";
   document.getElementById("cadastroForm").style.display = tab === "cadastro" ? "block" : "none";
   document.getElementById("tabEntrar").classList.toggle("active",   tab === "entrar");
   document.getElementById("tabCadastro").classList.toggle("active", tab === "cadastro");
-  document.getElementById("loginSub").textContent =
-    tab === "entrar" ? "bem-vinda(o) de volta ✦" : "cria sua conta ✦";
+  document.getElementById("loginSub").style.display = tab === "entrar" ? "block" : "none";
+  document.getElementById("loginSubCadastro").style.display = tab === "cadastro" ? "block" : "none";
+  document.getElementById("loginSub").textContent = "bem-vinda(o) de volta ✦";
   document.getElementById("loginErr").classList.remove("show");
+  document.getElementById("loginFeedback").classList.remove("show");
+}
+
+function showForgotPassword() {
+  _loginTab = "recuperar";
+  document.querySelector(".login-tabs").style.display = "none";
+  document.getElementById("loginForm").style.display = "none";
+  document.getElementById("cadastroForm").style.display = "none";
+  document.getElementById("forgotForm").style.display = "block";
+  document.getElementById("loginSub").style.display = "block";
+  document.getElementById("loginSubCadastro").style.display = "none";
+  document.getElementById("loginSub").textContent = "informe seu e-mail para receber um link seguro ✦";
+  document.getElementById("loginErr").classList.remove("show");
+  document.getElementById("loginFeedback").classList.remove("show");
+  const email = document.getElementById("loginEmail").value.trim();
+  document.getElementById("recoveryEmail").value = email;
+  document.getElementById("recoveryEmail").focus();
 }
 
 function showLogin() {
@@ -3446,6 +3504,141 @@ function getSupabaseCreds() {
   const url = config.supabaseUrl || EMBEDDED_SUPABASE_URL || "";
   const key = config.supabaseKey || EMBEDDED_SUPABASE_KEY || "";
   return { url: url.replace(/\/$/, ''), key };
+}
+
+async function requestPasswordReset() {
+  const input = document.getElementById("recoveryEmail");
+  const email = input.value.trim();
+  document.getElementById("loginErr").classList.remove("show");
+  document.getElementById("loginFeedback").classList.remove("show");
+  if (!email || !input.validity.valid) {
+    setLoginError("Digite um e-mail válido ✦");
+    input.focus();
+    return;
+  }
+  const { url, key } = getSupabaseCreds();
+  if (!url || !key || key === "SUA_CHAVE_AQUI") {
+    setLoginError("Não foi possível recuperar a senha agora. Tente novamente mais tarde.");
+    return;
+  }
+  const btn = document.getElementById("recoveryBtn");
+  btn.disabled = true;
+  btn.textContent = "enviando ✦";
+  try {
+    const recoveryUrl = new URL(window.location.href);
+    recoveryUrl.search = "";
+    recoveryUrl.hash = "";
+    recoveryUrl.searchParams.set("reset", "1");
+    const redirectTo = recoveryUrl.toString();
+    const resp = await fetch(`${url}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "apikey": key },
+      body: JSON.stringify({ email }),
+    });
+    if (!resp.ok) throw new Error("recovery request failed");
+    const feedback = document.getElementById("loginFeedback");
+    feedback.textContent = "Se houver uma conta com este e-mail, o link de recuperação será enviado. Verifique também a caixa de spam.";
+    feedback.classList.add("show");
+    document.getElementById("forgotForm").style.display = "none";
+    document.getElementById("loginSub").textContent = "confira seu e-mail ✦";
+  } catch (e) {
+    setLoginError("Não foi possível solicitar a recuperação agora. Tente novamente mais tarde.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Enviar link de recuperação ✦";
+  }
+}
+
+let _recoveryAccessToken = "";
+
+function showResetError(message) {
+  document.getElementById("resetOverlay").style.display = "flex";
+  document.getElementById("resetForm").style.display = "none";
+  document.getElementById("resetBackBtn").style.display = "block";
+  document.getElementById("resetSub").textContent = "não foi possível abrir este link ✦";
+  const el = document.getElementById("resetErr");
+  el.textContent = message;
+  el.classList.add("show");
+  lockPageBehindModal();
+}
+
+function openPasswordRecoveryFromLink() {
+  const query = new URLSearchParams(window.location.search);
+  if (query.get("reset") !== "1") return false;
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const value = (name) => hash.get(name) || query.get(name) || "";
+  const error = value("error") || value("error_code");
+  const type = value("type");
+  const token = value("access_token");
+  window.history.replaceState(null, "", `${window.location.pathname}?reset=1`);
+  document.getElementById("loginOverlay").style.display = "none";
+  if (error || type !== "recovery" || !token) {
+    showResetError("Este link é inválido ou expirou. Volte ao acesso e solicite um novo link de recuperação.");
+    return true;
+  }
+  _recoveryAccessToken = token;
+  document.getElementById("resetOverlay").style.display = "flex";
+  document.getElementById("resetPassword").focus();
+  lockPageBehindModal();
+  return true;
+}
+
+async function updateRecoveredPassword() {
+  const password = document.getElementById("resetPassword").value;
+  const confirmation = document.getElementById("resetPasswordConfirm").value;
+  const errorEl = document.getElementById("resetErr");
+  errorEl.classList.remove("show");
+  if (!_recoveryAccessToken) {
+    showResetError("Este link é inválido ou expirou. Solicite um novo link de recuperação.");
+    return;
+  }
+  if (password.length < 6) {
+    errorEl.textContent = "A nova senha precisa ter pelo menos 6 caracteres.";
+    errorEl.classList.add("show");
+    return;
+  }
+  if (password !== confirmation) {
+    errorEl.textContent = "As senhas não coincidem. Digite a mesma senha nos dois campos.";
+    errorEl.classList.add("show");
+    return;
+  }
+  const { url, key } = getSupabaseCreds();
+  const btn = document.getElementById("resetPasswordBtn");
+  btn.disabled = true;
+  btn.textContent = "salvando ✦";
+  try {
+    const resp = await fetch(`${url}/auth/v1/user`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "apikey": key, "Authorization": `Bearer ${_recoveryAccessToken}` },
+      body: JSON.stringify({ password }),
+    });
+    if (!resp.ok) throw new Error("password update failed");
+    await fetch(`${url}/auth/v1/logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "apikey": key, "Authorization": `Bearer ${_recoveryAccessToken}` },
+    }).catch(() => {});
+    _recoveryAccessToken = "";
+    try { localStorage.removeItem(LOGIN_KEY); } catch (e) {}
+    document.getElementById("resetForm").style.display = "none";
+    document.getElementById("resetBackBtn").style.display = "block";
+    document.getElementById("resetSub").textContent = "tudo certo, sua senha foi alterada ✦";
+    const feedback = document.getElementById("resetFeedback");
+    feedback.textContent = "Agora você já pode entrar com a nova senha.";
+    feedback.classList.add("show");
+  } catch (e) {
+    errorEl.textContent = "Não foi possível alterar a senha. O link pode ter expirado; solicite um novo.";
+    errorEl.classList.add("show");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Salvar nova senha ✦";
+  }
+}
+
+function returnToLogin() {
+  const loginUrl = new URL(window.location.href);
+  loginUrl.search = "";
+  loginUrl.hash = "";
+  window.location.assign(loginUrl.toString());
 }
 
 async function doLogin() {
@@ -3644,6 +3837,12 @@ document.addEventListener("DOMContentLoaded", () => {
   ["cadastroName","cadastroEmail","cadastroPassword"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("keydown", e => { if (e.key === "Enter") doSignUp(); });
+  });
+  const recoveryEmail = document.getElementById("recoveryEmail");
+  if (recoveryEmail) recoveryEmail.addEventListener("keydown", e => { if (e.key === "Enter") requestPasswordReset(); });
+  ["resetPassword","resetPasswordConfirm"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("keydown", e => { if (e.key === "Enter") updateRecoveredPassword(); });
   });
 });
 
@@ -10070,6 +10269,8 @@ function askResumeTimer(book) {
 }
 
 async function init() {
+  if (openPasswordRecoveryFromLink()) return;
+
   // Aviso se rodando via file:// (fetch bloqueado pelo browser)
   if (location.protocol === 'file:') {
     setSyncStatus("error", "⚠ abra via HTTPS");
