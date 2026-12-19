@@ -2608,7 +2608,7 @@ create policy "usuario ve sua wishlist" on wishlist
     </div>
     
     <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--cream-dark);">
-      <label class="form-label">Ou cole uma URL de imagem</label>
+      <label class="form-label">Cole uma URL de imagem</label>
       <div style="display: flex; gap: 8px;">
         <input type="url" class="form-input" id="customCoverUrl" placeholder="https://..." style="flex:1;">
         <button type="button" class="form-btn" onclick="applyCustomCover(event)" style="margin:0; flex-shrink:0; width:auto; padding:0 18px;">Usar</button>
@@ -8046,7 +8046,7 @@ function backToPending() {
 // Exclui de vez o livro a partir do modal de edição. Usado no lugar de
 // "Abandonar livro" quando o livro já está com status "lido" — não faz
 // sentido abandonar algo que já foi terminado.
-function confirmDeleteFromEdit() {
+async function confirmDeleteFromEdit() {
   if (!editingBookId) return;
   const book = getBookById(editingBookId);
   if (!book) return;
@@ -8055,12 +8055,15 @@ function confirmDeleteFromEdit() {
   const idToDelete = editingBookId;
   state.books = state.books.filter(b => b.id !== idToDelete);
   saveState();
-  deleteBookFromDb(idToDelete);
 
   closeEditModal();
   closeBookViewModal(); // garante que nenhum modal fique mostrando o livro removido
   if (currentGenre) { renderWheel(currentGenre); renderBookList(currentGenre); updateModalSub(); }
   renderAll();
+
+  // espera o banco responder e atualiza a página sozinha
+  try { await deleteBookFromDb(idToDelete); } catch (e) {}
+  location.reload();
 }
 
 // ============ BOOK LIST NO MODAL DE GÊNERO ============
@@ -8134,7 +8137,7 @@ function refreshAfterBookChange() {
   renderAll();
 }
 
-function deleteBook(id) {
+async function deleteBook(id) {
   const book = getBookById(id);
   if (!book) return;
   if (!confirm(`Remover "${book.t}" da estante? Essa ação não tem volta.`)) return;
@@ -8151,11 +8154,12 @@ function deleteBook(id) {
   // 3) Fecha qualquer modal que ainda esteja mostrando o livro
   closeBookViewModal();
 
-  // 4) Persiste no banco (sem bloquear a UI)
-  deleteBookFromDb(id);
-
-  // 5) Re-renderiza tudo (aba Todos, modal de gênero se aberto, stats, filtros)
+  // 4) Re-renderiza tudo (aba Todos, modal de gênero se aberto, stats, filtros)
   refreshAfterBookChange();
+
+  // 5) Persiste no banco e atualiza a página sozinha ao terminar
+  try { await deleteBookFromDb(id); } catch (e) {}
+  location.reload();
 }
 
 // ============ HERO TEXT POR ABA ============
@@ -14359,7 +14363,7 @@ saveSession = async function(markAsRead) {
   // ---------- Seletor de capas ----------
   function manualBtn(book){
     const q = encodeURIComponent(`${book.t || ''} ${book.a || ''} capa livro`.trim());
-    return `<a class="manual-cover-btn" href="https://www.google.com/search?tbm=isch&q=${q}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Buscar no Google Imagens</a>`;
+    return ''; // botão "Buscar no Google Imagens" removido
   }
 
   function addItem(grid, url, current){
@@ -14754,6 +14758,138 @@ saveSession = async function(markAsRead) {
       return prevOpen.apply(this, arguments);
     };
   }
+})();
+</script>
+
+<script id="cover-paste-tools">
+/* =====================================================================
+   CAPA DO LIVRO — alternativas ao "copiar link da imagem"
+   No iPhone com Chrome, o Google Imagens quase não oferece "copiar link".
+   Aqui o usuário pode: colar a IMAGEM copiada, escolher da galeria/câmera,
+   ou colar um link (inclusive link de resultado do Google Imagens).
+   ===================================================================== */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+
+  // limpa o que foi colado: extrai imgurl de links do Google, completa o https://
+  function cleanUrl(raw) {
+    var u = String(raw || '').trim();
+    if (!u) return '';
+    try {
+      var m = u.match(/[?&]imgurl=([^&]+)/i);
+      if (m) u = decodeURIComponent(m[1]);
+    } catch (e) {}
+    if (/^\/\//.test(u)) u = 'https:' + u;
+    else if (/^www\./i.test(u)) u = 'https://' + u;
+    return u;
+  }
+
+  // redimensiona e comprime a imagem para caber bem no cadastro do livro
+  function blobToCoverDataUrl(blob) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(blob), img = new Image();
+      img.onload = function () {
+        try {
+          var MAX_W = 480, MAX_H = 720, w = img.naturalWidth, h = img.naturalHeight;
+          if (!w || !h) throw new Error('vazia');
+          var k = Math.min(1, MAX_W / w, MAX_H / h);
+          var c = document.createElement('canvas');
+          c.width = Math.round(w * k); c.height = Math.round(h * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          resolve(c.toDataURL('image/jpeg', 0.85));
+        } catch (e) { URL.revokeObjectURL(url); reject(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('imagem inválida')); };
+      img.src = url;
+    });
+  }
+
+  async function useBlob(blob) {
+    if (typeof coverPickerCurrentBook === 'undefined' || !coverPickerCurrentBook) return;
+    var dataUrl;
+    try { dataUrl = await blobToCoverDataUrl(blob); }
+    catch (e) { alert('Não consegui ler essa imagem. Tente outra ✦'); return; }
+    setBookCover(coverPickerCurrentBook, dataUrl, { manual: true });
+    saveState();
+    try { pushBook(coverPickerCurrentBook); } catch (e) {}
+    try { updateCurrentCoverPreview(coverPickerCurrentBook); } catch (e) {}
+    closeCoverPicker();
+    renderAll();
+  }
+
+  async function pasteFromClipboard() {
+    try {
+      if (navigator.clipboard && navigator.clipboard.read) {
+        var items = await navigator.clipboard.read();
+        for (var i = 0; i < items.length; i++) {
+          var it = items[i], img = it.types.filter(function (t) { return t.indexOf('image/') === 0; })[0];
+          if (img) { await useBlob(await it.getType(img)); return; }
+        }
+      }
+    } catch (e) { /* sem permissão ou sem imagem: tenta texto */ }
+    try {
+      var tx = cleanUrl(await navigator.clipboard.readText());
+      if (/^https?:\/\//i.test(tx)) { $('customCoverUrl').value = tx; applyCustomCover(); return; }
+    } catch (e) {}
+    alert('Não encontrei uma imagem nem um link copiado.\nCopie uma imagem (segure o dedo sobre ela e toque em "Copiar") e volte aqui. Ou use "Galeria" ✦');
+  }
+
+  // monta os botões no modal de capa
+  function setup() {
+    var input = $('customCoverUrl');
+    if (!input || $('coverExtraTools')) return;
+    var box = input.parentElement.parentElement;
+    var d = document.createElement('div');
+    d.id = 'coverExtraTools';
+    d.style.cssText = 'margin-top:12px;display:grid;gap:8px';
+    d.innerHTML =
+      '<div style="display:flex;gap:8px">' +
+      '<button type="button" class="form-btn" id="coverPasteBtn" style="margin:0;flex:1;padding:12px 8px">📋 Colar imagem copiada</button>' +
+      '<button type="button" class="form-btn" id="coverFileBtn" style="margin:0;flex:1;padding:12px 8px">🖼️ Galeria ou câmera</button></div>' +
+      '<input type="file" id="coverFileInput" accept="image/*" hidden>';
+    var lab = box.querySelector('label.form-label');
+    if (lab && !$('coverHint')) lab.insertAdjacentHTML('afterend', '<small id="coverHint" style="display:block;opacity:.75;line-height:1.35;margin:-2px 0 8px">Segure o dedo na imagem e toque em <b>Copiar</b>; volte aqui e toque em <b>Colar imagem copiada</b>.</small>');
+    box.appendChild(d);
+    $('coverPasteBtn').addEventListener('click', pasteFromClipboard);
+    $('coverFileBtn').addEventListener('click', function () { $('coverFileInput').click(); });
+    $('coverFileInput').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0]; e.target.value = '';
+      if (f) useBlob(f);
+    });
+  }
+
+  // colar (Ctrl/Cmd+V ou menu "Colar") com o modal aberto: imagem ou link
+  document.addEventListener('paste', function (e) {
+    var modal = $('coverPickerModal');
+    if (!modal || !modal.classList.contains('open')) return;
+    var cd = e.clipboardData; if (!cd) return;
+    var files = cd.files && cd.files.length ? cd.files : null;
+    if (files && files[0] && /^image\//.test(files[0].type)) { e.preventDefault(); useBlob(files[0]); return; }
+    var tx = cd.getData && cd.getData('text');
+    if (tx && e.target && e.target.id === 'customCoverUrl') {
+      var c = cleanUrl(tx);
+      if (c !== tx.trim()) { e.preventDefault(); e.target.value = c; }
+    }
+  });
+
+  // "Usar" também limpa o link antes de validar
+  var _apply = window.applyCustomCover;
+  if (typeof _apply === 'function') {
+    window.applyCustomCover = function (ev) {
+      var el = $('customCoverUrl');
+      if (el) el.value = cleanUrl(el.value);
+      return _apply.call(this, ev);
+    };
+  }
+
+  // garante os botões sempre que o modal abre
+  var _open = window.openCoverPicker;
+  if (typeof _open === 'function') {
+    window.openCoverPicker = function () { setup(); return _open.apply(this, arguments); };
+  }
+  setup();
 })();
 </script>
 
